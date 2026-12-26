@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
+    <meta name="robots" content="noindex">
+    <meta name="theme-color" content="#1b201e">
+    <link rel="icon" href="data:,">
+    <title>Eigenes Zimmer in 3D</title>
+    <script type="module" src="/src/ui/planner.js"></script>
+  </head>
+  <body>
+    <h1 class="unseen">Eigenes Zimmer in 3D</h1>
+    <canvas id="room" tabindex="0" role="img" aria-label="Zimmer in 3D. Alle Möbel mit ihrem Urteil stehen auch in der Liste unter „Möbel“."></canvas>
+    <p id="status" role="status">Zimmer wird aufgebaut …</p>
+
+    <a class="chip" id="back" href="./">Umzugs-Check</a>
+    <button type="button" class="chip" id="undo" hidden>Rückgängig</button>
+
+    <p id="hint" hidden>Möbel antippen, dann ziehen. Daneben dreht ein Finger den Raum, zwei Finger zoomen.</p>
+
+    <nav id="bar" aria-label="Zimmer" hidden>
+      <button type="button" id="open-items">Möbel</button>
+      <button type="button" id="open-room">Raum</button>
+      <button type="button" id="view">Von oben</button>
+    </nav>
+
+    <section id="card" aria-label="Ausgewähltes Möbel" hidden>
+      <div class="card-head">
+        <span class="symbol" id="card-symbol" aria-hidden="true"></span>
+        <div class="card-title"><strong id="card-title"></strong><span id="card-name"></span></div>
+        <button type="button" id="card-close" aria-label="Auswahl aufheben">✕</button>
+      </div>
+      <div id="card-text" role="status">
+        <p id="card-reason"></p>
+        <p id="card-advice"></p>
+      </div>
+      <form id="position" autocomplete="off" novalidate hidden></form>
+      <div class="buttons">
+        <button type="button" id="turn">Drehen</button>
+        <button type="button" id="open-position" aria-expanded="false" aria-controls="position">Abstand</button>
+        <button type="button" id="open-size">Maße</button>
+      </div>
+    </section>
+
+    <section id="sheet" aria-labelledby="sheet-title" tabindex="-1" hidden>
+      <div class="sheet-head">
+        <h2 id="sheet-title"></h2>
+        <button type="button" id="sheet-close">Schließen</button>
+      </div>
+      <div id="sheet-body"></div>
+    </section>
+    <noscript>Für die 3D-Ansicht muss JavaScript eingeschaltet sein.</noscript>
+  </body>
+</html>

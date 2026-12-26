@@ -18,10 +18,13 @@ const MEASURE_NAMES = {
  * Rundet auf 0,1 cm ab, damit der angezeigte Rest nie besser aussieht als der gerechnete.
  * @param {number} cm
  */
-const down = (cm) => format(Math.floor((cm + FLOAT_NOISE_CM) * 10) / 10);
+export const down = (cm) => format(Math.floor((cm + FLOAT_NOISE_CM) * 10) / 10);
+
+/** Rundet auf 0,1 cm auf, damit ein Fehlbetrag nie zu klein aussieht. @param {number} cm */
+export const up = (cm) => format(Math.ceil((cm - FLOAT_NOISE_CM) * 10) / 10);
 
 /** @param {number} cm */
-const format = (cm) => cm.toFixed(1).replace('.', ',').replace(/^-0,0$/, '0,0');
+export const format = (cm) => cm.toFixed(1).replace('.', ',').replace(/^-0,0$/, '0,0');
 
 /**
  * @param {HeightResult} result
@@ -56,7 +59,7 @@ export function describe({ verdict, rule, rest, decisive, standing }, room, item
       const known = measures[/** @type {keyof typeof measures} */ (decisive)]?.src !== 'estimated';
       return {
         tone: 'remeasure', symbol: '?', title: 'Bitte nachmessen',
-        reason: `${action} fehlen im ungünstigsten Fall ${format(Math.ceil((-rest.min - FLOAT_NOISE_CM) * 10) / 10)} cm, im günstigsten bleiben ${down(rest.max)} cm Luft.`,
+        reason: `${action} fehlen im ungünstigsten Fall ${up(-rest.min)} cm, im günstigsten bleiben ${down(rest.max)} cm Luft.`,
         advice: known
           ? `Am meisten zählt ${measure}. Miss genau nach. Bleibt das Ergebnis so, ist es zu knapp zum Planen.`
           : `Am meisten zählt ${measure}. Miss nach und wähle dann „gemessen“.`,
@@ -84,8 +87,8 @@ export function describe({ verdict, rule, rest, decisive, standing }, room, item
 /** Die Höhenprüfung gilt nur für flache Decken. @type {Message} */
 export const SLOPED_ROOM = {
   tone: 'none', symbol: '–', title: 'Noch kein Urteil',
-  reason: 'Dieser Raum hat eine Dachschräge. Die Prüfung dafür ist auf dieser Seite noch nicht eingebaut.',
-  advice: '',
+  reason: 'Dieser Raum hat eine Dachschräge. Diese Seite prüft nur flache Decken.',
+  advice: 'Öffne oben „Eigenes Zimmer in 3D planen“, dort wird die Schräge mitgeprüft.',
 };
 
 const SOURCE_NAMES = { measured: 'gemessen', spec: 'Hersteller', estimated: 'geschätzt' };
@@ -93,22 +96,22 @@ const SOURCE_NAMES = { measured: 'gemessen', spec: 'Hersteller', estimated: 'ges
 /**
  * Vorschau vor dem Laden einer Datei.
  * @param {import('../data/contract.js').Project} project
- * @param {{ roomId: string, itemId: string }} shown
+ * @param {{ roomId: string, itemId?: string }} shown
  * @returns {string[]}
  */
 export function describeProject({ rooms, items }, { roomId, itemId }) {
   const length = (/** @type {import('../core/measure.js').Length} */ { cm, src }) =>
     `${String(cm).replace('.', ',')} cm (${SOURCE_NAMES[src]})`;
-  const item = items[itemId];
-  const lines = [
-    `Raumhöhe: ${length(rooms[roomId].height)}`,
-    `${item.name}: Höhe ${length(item.h)}, Tiefe ${length(item.d)}`,
-  ];
+  const lines = [`Raumhöhe: ${length(rooms[roomId].height)}`];
+  if (itemId !== undefined) {
+    const item = items[itemId];
+    lines.push(`${item.name}: Höhe ${length(item.h)}, Tiefe ${length(item.d)}`);
+  }
   const roomCount = Object.keys(rooms).length;
   const itemCount = Object.keys(items).length;
   if (roomCount > 1 || itemCount > 1) {
     lines.push(`Insgesamt ${roomCount} ${roomCount === 1 ? 'Raum' : 'Räume'} und ${itemCount} ${itemCount === 1 ? 'Möbelstück' : 'Möbelstücke'}. `
-      + 'Diese Seite zeigt davon nur das Erste, der Rest bleibt erhalten.');
+      + 'Diese Seite zeigt davon einen Raum und ein Möbelstück, der Rest bleibt erhalten.');
   }
   return lines;
 }

@@ -1,3 +1,4 @@
+import { openingProblem } from '../core/room.js';
 import { SCHEMA_VERSION } from './contract.js';
 import validate from './validate.generated.js';
 
@@ -59,14 +60,27 @@ export function validateProject(data) {
   if (version > SCHEMA_VERSION) {
     return fail('newer_version', 'Die Datei stammt aus einer neueren Version. Lade die Seite neu und versuch es noch einmal.');
   }
-  // Ab Version 2 werden ältere Projekte hier Schritt für Schritt auf den neuen Stand gebracht.
-  if (!validateSchema(data)) {
+  const current = version === 1 ? fromVersion1(/** @type {Record<string, unknown>} */ (data)) : data;
+  if (!validateSchema(current)) {
     const place = validateSchema.errors?.[0]?.instancePath || '/';
     return fail('schema', `Die Datei enthält fehlende, unbekannte oder ungültige Angaben. Stelle: ${place}`);
   }
-  const project = /** @type {Project} */ (data);
+  const project = /** @type {Project} */ (current);
   const broken = brokenRule(project);
   return broken ? fail('rules', broken) : { project, error: null };
+}
+
+/**
+ * Version 1 kannte keine Türen und Fenster, `openings` war eine leere Liste. Alles andere gilt unverändert.
+ * Verändert die Eingabe nicht. Was nicht zu Version 1 passt, bleibt stehen und fällt in der Schema-Prüfung auf.
+ * @param {Record<string, unknown>} data
+ */
+function fromVersion1(data) {
+  const { rooms } = data;
+  if (rooms === null || typeof rooms !== 'object' || Array.isArray(rooms)) return { ...data, schemaVersion: 2 };
+  const moved = Object.entries(rooms).map(([id, room]) => [id,
+    Array.isArray(room?.openings) && room.openings.length === 0 ? { ...room, openings: {} } : room]);
+  return { ...data, schemaVersion: 2, rooms: Object.fromEntries(moved) };
 }
 
 /** Regeln, die das Schema nicht ausdrücken kann. @param {Project} project @returns {string | null} */
@@ -76,6 +90,13 @@ function brokenRule({ rooms, items, layouts }) {
     if (outline && slopes.some(({ wall }) => wall >= outline.length)) {
       return `Eine Dachschräge gehört zu einer Wand, die es nicht gibt. Raum: ${id}`;
     }
+    const openings = Object.values(room.openings);
+    if (openings.length > 0 && !outline) return `Türen und Fenster brauchen die Maße der Wände. Raum: ${id}`;
+    if (outline && openings.some(({ wall }) => wall >= outline.length)) {
+      return `Eine Tür oder ein Fenster gehört zu einer Wand, die es nicht gibt. Raum: ${id}`;
+    }
+    const misfit = openingProblem(room);
+    if (misfit) return `Eine Tür oder ein Fenster passt nicht in die Wand. Raum: ${id}, Öffnung: ${misfit.id}`;
   }
   for (const [id, item] of Object.entries(items)) {
     if (item.name.trim() === '') return `Ein Möbelstück hat keinen Namen. Möbel: ${id}`;

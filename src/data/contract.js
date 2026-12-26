@@ -1,30 +1,28 @@
 /**
- * Datenvertrag v1. Beschreibung: docs/DATENVERTRAG_V1.md
+ * Datenvertrag v2. Beschreibung: docs/DATENVERTRAG_V2.md
  * Fehlende freiwillige Felder heißen „noch nicht erfasst“ und werden nie erfunden.
  *
  * @typedef {import('../core/measure.js').Length} Length
  * @typedef {import('../core/measure.js').Angle} Angle
- * @typedef {{ wall: number, knee: Length, angle: Angle }} Slope
+ * @typedef {import('../core/measure.js').Source} Source
+ * @typedef {import('../core/room.js').Slope} Slope
+ * @typedef {import('../core/room.js').Opening} Opening
+ * @typedef {import('../core/room.js').Room & { northDeg?: number }} Room
+ * @typedef {'wardrobe' | 'shelf' | 'dresser' | 'bed' | 'sofa' | 'table' | 'chair' | 'box'} Kind nur fürs Aussehen
+ * @typedef {'lying' | 'standing' | 'placed'} Assembled `placed`: wird nur hingestellt
  * @typedef {{
- *   height: Length,
- *   outline?: [number, number][],
- *   northDeg?: number,
- *   slopes: Slope[],
- *   openings: never[],
- * }} Room
- * @typedef {{
- *   name: string,
+ *   name: string, kind?: Kind,
  *   w?: Length, d: Length, h: Length,
- *   assembled: 'lying' | 'standing',
+ *   assembled: Assembled,
  *   assemblyHeight?: Length,
  * }} Item
  * @typedef {{ itemId: string, x: number, y: number, z: number, rot: number }} Placement
  * @typedef {{
- *   schemaVersion: 1,
+ *   schemaVersion: 2,
  *   rooms: Record<string, Room>,
  *   items: Record<string, Item>,
  *   layouts: Record<string, { roomId: string, placements: Placement[] }>,
  * }} Project
  */
 
-export const SCHEMA_VERSION = /** @type {const} */ (1);
+export const SCHEMA_VERSION = /** @type {const} */ (2);

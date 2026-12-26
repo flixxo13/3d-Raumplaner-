@@ -175,6 +175,25 @@ export function createProjectPanel({ readValues, writeValues, submitValues }) {
     loadButton.focus();
   });
 
+  /** Hat die Zimmerseite inzwischen gespeichert, gilt deren Stand. Nicht gespeicherte Eingaben bleiben im Formular. */
+  async function sync() {
+    if (storage !== 'saved' || candidate) return;
+    try {
+      const stored = await readStored();
+      if (stored === undefined || storage !== 'saved' || sameContent(/** @type {Project} */ (stored), store.project)) return;
+      const { project } = validateProject(stored);
+      if (!project) return;
+      const untouched = isEmpty() || isUnchanged();
+      store.restore(project);
+      if (untouched) writeValues(toFormValues(project));
+      refresh();
+    } catch (error) {
+      console.error('Browserspeicher nicht lesbar', error);
+    }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+  window.addEventListener('pageshow', (event) => { if (event.persisted) sync(); });
+
   return {
     refresh,
     get project() { return store.project; },

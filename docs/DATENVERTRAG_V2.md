@@ -1,27 +1,41 @@
-# Datenvertrag v1
+# Datenvertrag v2
 
 Typen: `src/data/contract.js`. Schema: `src/data/project.schema.json`. Alle Längen in cm, alle Winkel in Grad.
 
 - **Maß:** `{ "cm": 240, "src": "measured" }`, Winkel: `{ "deg": 45, "src": "measured" }`.
 - **Herkunft `src`:** `measured` (gemessen), `spec` (Hersteller), `estimated` (geschätzt).
 - **Fehlt ein freiwilliges Feld, ist es noch nicht erfasst.** Es wird nie ein Wert erfunden.
-- **Grundriss:** `x` nach rechts, `y` nach unten, `z` ab Boden. `rot` im Uhrzeigersinn. Möbelposition ist die Mitte der Grundfläche, `z` die Unterkante.
+- **Grundriss:** `x` nach rechts, `y` nach unten, `z` ab Boden. `rot` im Uhrzeigersinn. Möbelposition ist die Mitte der Grundfläche, `z` die Unterkante. Bei `rot` 0 zeigt die Rückseite nach oben, zu Wand 0.
 - **`northDeg`:** Himmelsrichtung von „oben“ im Grundriss, im Uhrzeigersinn ab Norden.
 
 | Feld | Pflicht | Bedeutung |
 |---|---|---|
-| `schemaVersion` | ja | `1` |
+| `schemaVersion` | ja | `2` |
 | `rooms.<id>.height` | ja | Raumhöhe |
 | `rooms.<id>.outline` | nein | Eckpunkte im Uhrzeigersinn, Wand `i` läuft von Punkt `i` zum nächsten |
+| `rooms.<id>.outlineSrc` | nein | Herkunft der Wandlängen. Fehlt sie, rechnet die Prüfung mit „geschätzt“ |
 | `rooms.<id>.northDeg` | nein | siehe oben |
 | `rooms.<id>.slopes` | ja | Liste aus `wall`, `knee` (Kniestock), `angle` (Neigung), beide mit Herkunft |
-| `rooms.<id>.openings` | ja | noch leer, Türen und Fenster folgen |
+| `rooms.<id>.openings.<id>` | nein | Tür oder Fenster, siehe unten. `openings` selbst ist Pflicht, auch leer: `{}` |
 | `items.<id>.name` | ja | Anzeigename |
+| `items.<id>.kind` | nein | Möbelart, bestimmt nur das Aussehen |
 | `items.<id>.h`, `d` | ja | Höhe, Tiefe |
 | `items.<id>.w` | nein | Breite, für die Höhenprüfung nicht nötig |
-| `items.<id>.assembled` | ja | `lying` oder `standing` |
+| `items.<id>.assembled` | ja | `lying` (liegend aufbauen, dann aufrichten), `standing` (im Stehen aufbauen) oder `placed` (nur hinstellen) |
 | `items.<id>.assemblyHeight` | nein | nötige Raumhöhe für stehenden Aufbau laut Hersteller |
 | `layouts.<id>` | ja | `roomId` und `placements` mit `itemId`, `x`, `y`, `z`, `rot` |
+
+## Türen und Fenster
+
+| Feld | Bedeutung |
+|---|---|
+| `type` | `door` oder `window` |
+| `wall` | Nummer der Wand |
+| `from` | Abstand vom Anfang der Wand. Wer im Zimmer davorsteht, misst ab der linken Ecke |
+| `width`, `height` | Breite, Höhe |
+| `sill` | nur Fenster: Boden bis Unterkante |
+| `hinge` | nur Tür: Türband am Anfang (`start`, links) oder Ende (`end`, rechts) |
+| `opens` | nur Tür: `in` ins Zimmer, `out` nach außen |
 
 ## Unsicherheit
 
@@ -33,16 +47,18 @@ Typen: `src/data/contract.js`. Schema: `src/data/project.schema.json`. Alle Län
 
 ## Grenzen
 
-- Datei höchstens 1 MB, UTF-8. 1 bis 20 Räume, 1 bis 500 Möbel, höchstens 50 Aufstellungen.
-- Längen 1 bis 5000 cm, Kniestock ab 0 cm. Neigung 1 bis 89°. `rot` und `northDeg` von 0 bis unter 360.
+- Datei höchstens 1 MB, UTF-8. 1 bis 20 Räume, höchstens 500 Möbel, 50 Aufstellungen und 40 Öffnungen je Raum.
+- Längen 1 bis 5000 cm, Kniestock, `from` und `sill` ab 0 cm. Neigung 1 bis 89°. `rot` und `northDeg` von 0 bis unter 360.
 - IDs beginnen mit einem Buchstaben, danach Buchstaben, Ziffern, `_` und `-`, höchstens 40 Zeichen.
 - Unbekannte Felder sind verboten. `__proto__` wird ignoriert.
 - Jede `roomId`, `itemId` und `wall` muss es geben. `assemblyHeight` ist nie kleiner als `h`.
+- Öffnungen brauchen `outline`, passen in ihre Wand und überschneiden sich nicht.
 
 ## Speichern und Laden
 
 - **Datei:** Sie ist das Archiv. Speichern, laden und erneut speichern ergibt dieselbe Datei.
 - **Laden:** Größe → lesen → Version → Schema → Fachregeln → Vorschau → Bestätigung → ersetzen. Bis zur Bestätigung ändert sich nichts. Danach geht „Laden rückgängig machen“ bis zur nächsten gespeicherten Änderung oder bis zum Neuladen der Seite.
 - **Browser:** Der letzte geprüfte Stand liegt in IndexedDB, Datenbank `umzugs-check`. Bei zwei offenen Tabs gilt der zuletzt gespeicherte.
-- **Eingabeseite:** Sie zeigt den ersten Raum und das erste Möbelstück. Alles andere in der Datei bleibt erhalten.
-- **Neue Version:** Ändert sich der Vertrag, steigt `schemaVersion`, und `validateProject` in `src/data/file.js` hebt alte Projekte vor der Schema-Prüfung an. Eine Datei aus Version 1 kommt dann als Testfall dazu.
+- **Eingabeseite:** Sie zeigt den ersten Raum und das erste Möbelstück, das aufgebaut werden muss. Alles andere in der Datei bleibt erhalten.
+- **Zimmerseite:** Sie zeigt den ersten Raum und seine erste Aufstellung. Bisher gehen nur Rechtecke mit der Ecke bei 0, 0.
+- **Alte Dateien:** `validateProject` in `src/data/file.js` hebt Version 1 an: `openings` wird von einer leeren Liste zu `{}`, sonst ändert sich nichts. Testdatei: `test/fixtures/projekt-v1.json`. Eine ältere Seite kann Dateien aus Version 2 nicht lesen und sagt das.

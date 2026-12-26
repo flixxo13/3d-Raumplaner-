@@ -1,11 +1,11 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Datenvertrag v1",
+  "title": "Datenvertrag v2",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "rooms", "items", "layouts"],
   "properties": {
-    "schemaVersion": { "const": 1 },
+    "schemaVersion": { "const": 2 },
     "rooms": {
       "type": "object",
       "minProperties": 1,
@@ -15,7 +15,6 @@
     },
     "items": {
       "type": "object",
-      "minProperties": 1,
       "maxProperties": 500,
       "additionalProperties": false,
       "patternProperties": { "^[A-Za-z][A-Za-z0-9_-]{0,39}$": { "$ref": "#/definitions/item" } }
@@ -38,7 +37,7 @@
         "src": { "$ref": "#/definitions/source" }
       }
     },
-    "knee": {
+    "lengthFromZero": {
       "type": "object",
       "additionalProperties": false,
       "required": ["cm", "src"],
@@ -75,6 +74,7 @@
             "items": { "$ref": "#/definitions/coordinate" }
           }
         },
+        "outlineSrc": { "$ref": "#/definitions/source" },
         "northDeg": { "$ref": "#/definitions/direction" },
         "slopes": {
           "type": "array",
@@ -85,12 +85,48 @@
             "required": ["wall", "knee", "angle"],
             "properties": {
               "wall": { "type": "integer", "minimum": 0, "maximum": 99 },
-              "knee": { "$ref": "#/definitions/knee" },
+              "knee": { "$ref": "#/definitions/lengthFromZero" },
               "angle": { "$ref": "#/definitions/angle" }
             }
           }
         },
-        "openings": { "type": "array", "maxItems": 0 }
+        "openings": {
+          "type": "object",
+          "maxProperties": 40,
+          "additionalProperties": false,
+          "patternProperties": { "^[A-Za-z][A-Za-z0-9_-]{0,39}$": { "$ref": "#/definitions/opening" } }
+        }
+      }
+    },
+    "opening": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "enum": ["door", "window"] } },
+      "if": { "properties": { "type": { "const": "door" } } },
+      "then": {
+        "additionalProperties": false,
+        "required": ["type", "wall", "from", "width", "height", "hinge", "opens"],
+        "properties": {
+          "type": {},
+          "wall": { "type": "integer", "minimum": 0, "maximum": 99 },
+          "from": { "$ref": "#/definitions/lengthFromZero" },
+          "width": { "$ref": "#/definitions/length" },
+          "height": { "$ref": "#/definitions/length" },
+          "hinge": { "enum": ["start", "end"] },
+          "opens": { "enum": ["in", "out"] }
+        }
+      },
+      "else": {
+        "additionalProperties": false,
+        "required": ["type", "wall", "from", "width", "height", "sill"],
+        "properties": {
+          "type": {},
+          "wall": { "type": "integer", "minimum": 0, "maximum": 99 },
+          "from": { "$ref": "#/definitions/lengthFromZero" },
+          "width": { "$ref": "#/definitions/length" },
+          "height": { "$ref": "#/definitions/length" },
+          "sill": { "$ref": "#/definitions/lengthFromZero" }
+        }
       }
     },
     "item": {
@@ -99,10 +135,11 @@
       "required": ["name", "d", "h", "assembled"],
       "properties": {
         "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "kind": { "enum": ["wardrobe", "shelf", "dresser", "bed", "sofa", "table", "chair", "box"] },
         "w": { "$ref": "#/definitions/length" },
         "d": { "$ref": "#/definitions/length" },
         "h": { "$ref": "#/definitions/length" },
-        "assembled": { "enum": ["lying", "standing"] },
+        "assembled": { "enum": ["lying", "standing", "placed"] },
         "assemblyHeight": { "$ref": "#/definitions/length" }
       }
     },
