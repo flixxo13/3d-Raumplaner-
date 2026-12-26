@@ -15,7 +15,7 @@ test('Gültige Eingabe ergibt den Datenvertrag v4', () => {
   const { project, errors } = readForm(valid);
   assert.deepEqual(errors, {});
   assert.deepEqual(project, {
-    schemaVersion: 4,
+    schemaVersion: 5,
     rooms: { r1: { height: { cm: 250, src: 'measured' }, slopes: [], openings: {} } },
     items: { i1: {
       name: 'Schrank', kind: 'wardrobe',

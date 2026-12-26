@@ -32,6 +32,6 @@ export function checkPlacement(project, placements, index) {
   const others = all.flatMap((other, i) => (other && i !== index ? [other] : []));
   const result = createPlaceCheck(room, size).check(item, others);
   const { blockedFront } = result;
-  const front = blockedFront === null ? '' : blockedFront === 'wall' ? 'die Wand' : `„${others[blockedFront].name}“`;
+  const front = blockedFront === null ? '' : blockedFront === 'wall' ? 'die Wand' : blockedFront === 'radiator' ? 'ein Heizkörper' : `„${others[blockedFront].name}“`;
   return { result, front, other: result.finding.code === 'overlap' ? others[result.finding.other].name : '' };
 }

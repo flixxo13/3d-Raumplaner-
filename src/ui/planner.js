@@ -1,12 +1,12 @@
 import './planner.css';
 import { boxOf } from '../core/move.js';
-import { sizeOf } from '../core/room.js';
+import { innerPoint, sideWalls, sizeOf } from '../core/room.js';
 import { exampleProject } from '../data/example.js';
 import { sameContent, validateProject } from '../data/file.js';
 import { parseNumber } from '../data/form.js';
 import { describeDoors, doorsOf } from '../data/access-form.js';
 import { displayNames } from '../data/item-form.js';
-import { numberText } from '../data/room-form.js';
+import { WALL_NAMES, numberText } from '../data/room-form.js';
 import { readStored, writeStored } from '../data/storage.js';
 import { createPlanner, footprintOf } from '../state/planner.js';
 import { createPlannerView } from '../view3d/planner-view.js';
@@ -217,7 +217,7 @@ async function start() {
       if (part) planner.selectPart(part);
       closeSheet();
       if (first && !part) {
-        showHint('Tipp auf eine Wand für Tür, Fenster oder Schräge. Unter „Möbel“ kommen deine Möbel dazu.');
+        showHint('Tipp auf eine Wand für Tür, Fenster, Heizung oder Schräge. Unter „Möbel“ kommen deine Möbel dazu.');
         return;
       }
       if (part) return;
@@ -307,11 +307,13 @@ async function start() {
 
   function fillPosition() {
     const now = selectedBox();
-    if (!now) return;
+    const size = planner.room && sizeOf(planner.room);
+    if (!now || !size) return;
+    const [back, , , left] = sideWalls(size);
     const tidy = (/** @type {number} */ value) => numberText(Number(value.toFixed(1)));
     position.replaceChildren(
-      textField('left', 'von Wand D', tidy(now.box.x0), { unit: 'cm' }),
-      textField('back', 'von Wand A', tidy(now.box.y0), { unit: 'cm' }),
+      textField('left', `von Wand ${WALL_NAMES[left]}`, tidy(now.box.x0), { unit: 'cm' }),
+      textField('back', `von Wand ${WALL_NAMES[back]}`, tidy(now.box.y0), { unit: 'cm' }),
       textField('rot', 'gedreht', tidy(now.placement.rot), { unit: '°' }),
     );
   }
@@ -364,8 +366,9 @@ async function start() {
   /**
    * @typedef {{ index: number, height: number, dx: number, dy: number }} ItemDrag
    * @typedef {{ id: string, z: number, offset: number }} OpeningDrag
+   * @typedef {{ corner: true, dx: number, dy: number }} CornerDrag
    */
-  /** @type {{ id: number, x: number, y: number, moved: boolean, drag: ItemDrag | OpeningDrag | null } | null} */
+  /** @type {{ id: number, x: number, y: number, moved: boolean, drag: ItemDrag | OpeningDrag | CornerDrag | null } | null} */
   let touch = null;
   let fingers = 0;
 
@@ -385,7 +388,14 @@ async function start() {
     const hit = pickAt(event);
     touch = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, drag: null };
     // Nur Ausgewähltes lässt sich ziehen, sonst verschiebt man beim Umschauen versehentlich etwas.
-    if (hit?.kind === 'part' && hit.part.kind === 'opening' && hit.part.id === selectedOpening()) {
+    const size = planner.part?.kind === 'corner' && planner.room ? sizeOf(planner.room) : null;
+    const grip = size?.cut ? view.cornerPoint(event.clientX, event.clientY) : null;
+    if (size?.cut && grip) {
+      const [x, y] = innerPoint({ ...size, cut: size.cut });
+      touch.drag = { corner: true, dx: x - grip[0], dy: y - grip[1] };
+      canvas.setPointerCapture(event.pointerId);
+      event.stopImmediatePropagation();
+    } else if (hit?.kind === 'part' && hit.part.kind === 'opening' && hit.part.id === selectedOpening()) {
       const opening = planner.room?.openings[hit.part.id];
       const point = opening && view.wallPoint(event.clientX, event.clientY, opening.wall, hit.z);
       if (!opening || point?.wall !== opening.wall) return;
@@ -410,6 +420,11 @@ async function start() {
     event.stopImmediatePropagation();
     if (!touch.moved) return;
     hint.hidden = true;
+    if ('corner' in touch.drag) {
+      const to = view.planPoint(event.clientX, event.clientY, 0);
+      if (to) planner.dragCorner(to[0] + touch.drag.dx, to[1] + touch.drag.dy);
+      return;
+    }
     if ('id' in touch.drag) {
       const { id, z, offset } = touch.drag;
       const wall = planner.room?.openings[id].wall;
@@ -479,7 +494,7 @@ async function start() {
     planner.restore(stored);
     if (planner.room && sizeOf(planner.room)) return;
     if (planner.room?.outline) {
-      fail('Dieses Zimmer hat eine Form, die hier noch nicht geht. Möglich sind bisher nur rechteckige Zimmer. Deine Daten sind unverändert.');
+      fail('Dieses Zimmer hat eine Form, die hier noch nicht geht. Möglich sind bisher rechteckige und L-förmige Zimmer. Deine Daten sind unverändert.');
       return;
     }
     ownRoom = planner.room;

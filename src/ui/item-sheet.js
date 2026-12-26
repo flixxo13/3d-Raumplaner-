@@ -9,7 +9,7 @@ import { ITEM_SOURCES, button, choiceField, showErrors, textField, valueOf } fro
  * @typedef {import('./messages.js').Message} Message
  */
 
-const UNCHECKED = 'Nicht geprüft: Treppenhaus, Flure, Platz zum Drehen vor den Türen, Heizkörper, Lampen, Balken und Dachfenster. '
+const UNCHECKED = 'Nicht geprüft: Treppenhaus, Flure, Platz zum Drehen vor den Türen, Lampen, Balken und Dachfenster. '
   + 'Türen und Schubladen von Möbeln und Fenster nur als Hinweis. Planungshilfe auf Basis deiner Maße, bitte vor Kauf und Aufbau nachmessen.';
 
 /**

@@ -50,7 +50,13 @@ Stand: 26.12.2026, Musterzimmer am Commit, der diese Zeile enthält, übrige Pr�
 | Einbauen | Wand antippen, Tür und Schräge einbauen, in 2D und 3D ziehen, Zahl und Fehleingabe, Neuladen. Dazu Möbel ziehen, drehen und zoomen wie bisher. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 mit Touch |
 | Einbauen | Fenster zehnmal ein- und ausgebaut: belegter Grafikspeicher bleibt gleich | PASS | Chromium, Linux |
 | Einbauen | Dasselbe über einen Link | UNTESTED | Galaxy S23 |
+| L-Form | Umriss, Decke, Möbel in der fehlenden Ecke, Ziehen und Aufrichten für alle vier Ecken, teils gegen Abtastung mit zufälligen Maßen, `npm test` | PASS | Node 22.24.0, Linux |
+| L-Form | Rechteck zu L und zurück: Türen und Schrägen bleiben an ihrer Stelle, Mindestmaße, Eingabe, Datei aus Version 4, `npm test` | PASS | Node 22.24.0, Linux |
+| Heizkörper | Darin, bündig davor, darüber, Nische daneben, Boden zum Aufrichten, alle vier Wände, `npm test` | PASS | Node 22.24.0, Linux |
+| L-Form, Heizkörper | L eingeben, Heizkörper unter dem Fenster und an der inneren Wand, beides in 2D und 3D ziehen, Schrank davor, Schräge, Neuladen. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 mit Touch |
+| L-Form, Heizkörper | Heizkörper zehnmal ein- und ausgebaut: belegter Grafikspeicher bleibt gleich | PASS | Chromium, Linux |
+| L-Form, Heizkörper | Dasselbe über einen Link | UNTESTED | Galaxy S23 |
 
-Insgesamt 230 von 230 Tests bestanden. Typprüfung und Build ohne Fehler.
+Insgesamt 265 von 265 Tests bestanden. Typprüfung und Build ohne Fehler.
 
 Nicht geprüft: Vorleseprogramme, Safari, Firefox, ältere Geräte, Laptop mit Radeon 610M, Galaxy A55. Grau- und Weißkugel aus dem 3D-Leitfaden fehlen im Musterzimmer.

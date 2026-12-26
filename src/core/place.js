@@ -1,10 +1,11 @@
 import { FLOAT_NOISE_CM, RESERVE_CM, classify } from './height.js';
 import { bounds } from './measure.js';
-import { bottomOf, ceilingPlanes, planeAt, wallFrame } from './room.js';
+import { radiatorSpots } from './radiator.js';
+import { bottomOf, ceilingPlanes, cornerSides, cutBox, innerWalls, planeAt, sideWalls, wallFrame } from './room.js';
 import { axes, boundsOf, clip, distanceFromOrigin, rectangle, separation } from './shape.js';
 
 /**
- * Prüft ein Möbelstück an seiner geplanten Stelle: Wände, Dachschräge, Aufrichten, Türen, andere Möbel.
+ * Prüft ein Möbelstück an seiner geplanten Stelle: Wände, Dachschräge, Aufrichten, Türen, Heizkörper, andere Möbel.
  *
  * Unsichere Maße gehen als ungünstigster und günstigster Fall ein, wie in height.js. Die geplante Stelle
  * selbst hat keine Unsicherheit. Sie gilt als Abstand von der näheren Wand: Wer einen Schrank links an die
@@ -27,6 +28,7 @@ import { axes, boundsOf, clip, distanceFromOrigin, rectangle, separation } from 
  * @typedef {(
  *   { code: 'outside', wall: number, rest: Rest }
  *   | { code: 'overlap', other: number, rest: Rest }
+ *   | { code: 'radiator', opening: string, rest: Rest }
  *   | { code: 'stand', rest: Rest, sloped: boolean, moveCm: number | null }
  *   | { code: 'door', opening: string, rest: Rest }
  *   | { code: 'passage', opening: string, rest: Rest }
@@ -36,13 +38,17 @@ import { axes, boundsOf, clip, distanceFromOrigin, rectangle, separation } from 
  *   | { code: 'assembly_unknown' }
  * ) & { verdict: Verdict | null }} Finding
  * @typedef {{ verdict: Verdict | null, finding: Finding, erecting: Erecting | null, blockedWindows: string[],
- *   blockedFront: number | 'wall' | null }} PlaceResult `blockedFront`: was vor Türen oder Schubladen steht
+ *   nearRadiator: boolean, blockedFront: number | 'wall' | 'radiator' | null }} PlaceResult `blockedFront`: was vor Türen oder Schubladen steht
+ * @typedef {{ polygon: Polygon, body: { w: Length, d: Length, h: Length }, z: number, rot: number, name: 'corner' | 'radiator', id: string, from?: Length }} Fixed
+ *   Was zum Zimmer gehört und Platz wegnimmt: die fehlende Ecke eines L und Heizkörper
  */
 
 /** So viel Platz soll vor einer Tür bleiben, die nach außen aufgeht. Annahme, nicht gemessen. */
 export const DOOR_PASSAGE_CM = 60;
 /** So viel Platz brauchen Schranktüren und Schubladen ungefähr. Annahme, nur für einen Hinweis. */
 export const FRONT_CLEAR_CM = 50;
+/** So viel Luft soll vor einem Heizkörper bleiben. Empfehlung der Verbraucherzentrale Rheinland-Pfalz, nur für einen Hinweis. */
+export const RADIATOR_CLEAR_CM = 30;
 /** Raster, in dem freie Stellen zum Aufrichten gesucht werden. Gröber fände Lücken nicht, feiner bringt nur Rechenzeit. */
 const SEARCH_STEP_CM = 10;
 /** Einen stehenden Schrank zu drehen ist mühsamer als ihn zu schieben. So viel weiter darf eine gerade Stelle weg sein. Annahme. */
@@ -81,6 +87,9 @@ export function createPlaceCheck(room, size) {
   const width = /** @type {Length} */ ({ cm: size.w, src: outlineSrc });
   const length = /** @type {Length} */ ({ cm: size.l, src: outlineSrc });
 
+  const { cut } = size;
+  const cornerSrc = room.cornerSrc ?? outlineSrc;
+
   /** Wert eines Raummaßes: ungünstig ist immer der kleinste. @param {Length | import('./measure.js').Angle} measure @param {Case} which */
   const small = (measure, which) => bounds(measure)[which === 'worst' ? 'low' : which === 'best' ? 'high' : 'value'];
   /** Wert eines Möbelmaßes: ungünstig ist immer der größte. @param {Length} measure @param {Case} which */
@@ -92,6 +101,7 @@ export function createPlaceCheck(room, size) {
    */
   function planesFor(pick, right, bottom) {
     const shifted = {
+      ...size,
       w: right ? size.w : small(width, pick('roomSize')),
       l: bottom ? size.l : small(length, pick('roomSize')),
     };
@@ -112,6 +122,56 @@ export function createPlaceCheck(room, size) {
       if (shift > largest) [largest, decisive] = [shift, name];
     }
     return { nominal: restOf(() => 'value'), min: restOf(() => 'worst'), max: restOf(() => 'best'), decisive };
+  }
+
+  /**
+   * Fehlende Ecke und Heizkörper als feste Hindernisse. Im günstigsten Fall sind sie kleiner und das Zimmer ist
+   * größer, gezählt von links oben. Sonst gelten wie bei Nachbarmöbeln die Nennmaße.
+   * @param {Case} which @returns {Fixed[]}
+   */
+  function fixedFor(which) {
+    const best = which === 'best';
+    const less = (/** @type {Length} */ measure) => (best ? measure.cm - uncertainty(measure) : measure.cm);
+    const whole = best ? { w: small(width, which), l: small(length, which) } : { w: size.w, l: size.l };
+    /** @type {Fixed[]} */
+    const fixed = [];
+    /** @type {Size} */
+    let shape = whole;
+    if (cut) {
+      const [w, d] = /** @type {Length[]} */ ([{ cm: cut.w, src: cornerSrc }, { cm: cut.l, src: cornerSrc }]);
+      const real = { ...whole, cut: { corner: cut.corner, w: Math.max(0, less(w)), l: Math.max(0, less(d)) } };
+      shape = real;
+      const { x0, y0, x1, y1 } = cutBox(real);
+      if (x1 > x0 && y1 > y0) {
+        fixed.push({ polygon: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], body: { w, d, h: { cm: Infinity, src: cornerSrc } }, z: 0, rot: 0, name: 'corner', id: '' });
+      }
+    }
+    for (const { id, radiator: { width: w, depth: d, height: h, sill, from }, ...spot } of radiatorSpots(room, shape)) {
+      // Von der Wand aus gemessen: Ist er flacher, rückt nur die Vorderkante zurück.
+      const back = (d.cm - less(d)) / 2;
+      const [, front] = axes(spot.rot);
+      const wide = less(w) - (best ? uncertainty(from) : 0);
+      if (wide <= 0 || less(d) <= 0) continue;
+      fixed.push({
+        polygon: rectangle(spot.x - front[0] * back, spot.y - front[1] * back, wide, less(d), spot.rot),
+        body: { w, d, h }, z: sill.cm, rot: spot.rot, name: 'radiator', id, from,
+      });
+    }
+    return fixed;
+  }
+  const fixed = fixedFor('value');
+  const fixedAtBest = fixedFor('best');
+  /** @type {Polygon[]} */
+  const solid = fixed.map(({ polygon }) => polygon);
+  const corner = fixed.find(({ name }) => name === 'corner')?.polygon;
+
+  /** Reicht die Breite des Arms neben der fehlenden Ecke auch mit den ungünstigsten Maßen? @param {Polygon} polygon */
+  function fitsArm(polygon) {
+    if (!cut || !corner) return true;
+    const [own, block] = [boundsOf(polygon), boundsOf(corner)];
+    const slack = uncertainty(width) + uncertainty({ cm: cut.w, src: cornerSrc });
+    return !(own.y0 < block.y1 - FLOAT_NOISE_CM && block.y0 < own.y1 - FLOAT_NOISE_CM && own.x1 - own.x0 > size.w - cut.w - slack + FLOAT_NOISE_CM)
+      && !(own.x0 < block.x1 - FLOAT_NOISE_CM && block.x0 < own.x1 - FLOAT_NOISE_CM && own.y1 - own.y0 > size.l - cut.l - slack + FLOAT_NOISE_CM);
   }
 
   const roomNames = ['roomHeight', ...(room.slopes.length ? ['knee', 'angle', 'roomSize'] : [])];
@@ -193,13 +253,14 @@ export function createPlaceCheck(room, size) {
   }
 
   /**
-   * Beste Stelle im Raster: erst genug Luft, dann möglichst nah.
+   * Beste Stelle im Raster: erst genug Luft, dann möglichst nah. Heizkörper und fehlende Ecke sind immer im Weg.
    * @param {Placed} item @param {Polygon[]} obstacles @param {Case} which
    */
   function searchSpot({ body, x, y, rot }, obstacles, which) {
     const pick = () => which;
     const planes = [false, true].map((right) => [false, true].map((bottom) => planesFor(pick, right, bottom)));
-    const boxes = obstacles.map((polygon) => ({ polygon, ...boundsOf(polygon) }));
+    const blocks = which === 'best' ? fixedAtBest.map(({ polygon }) => polygon) : solid;
+    const boxes = [...blocks, ...obstacles].map((polygon) => ({ polygon, ...boundsOf(polygon) }));
     // Im günstigsten Fall ist das Zimmer größer als geplant.
     const spanW = Math.max(size.w, small(width, which));
     const spanL = Math.max(size.l, small(length, which));
@@ -230,7 +291,7 @@ export function createPlaceCheck(room, size) {
           if (bestScore >= RESERVE_CM && best && effort >= best.effort - FLOAT_NOISE_CM) continue;
           // Im günstigsten Fall wird das größere Zimmer von links oben gezählt.
           const real = which !== 'best';
-          if (!isInside(area, which, real && right, real && bottom)) continue;
+          if (!isInside(area, which, real && right, real && bottom) || (real && !fitsArm(area))) continue;
           if (boxes.some((box) => box.x0 < left + sx - FLOAT_NOISE_CM && left < box.x1 - FLOAT_NOISE_CM
             && box.y0 < up + sy - FLOAT_NOISE_CM && up < box.y1 - FLOAT_NOISE_CM
             && separation(area, box.polygon) < -FLOAT_NOISE_CM)) continue;
@@ -283,7 +344,7 @@ export function createPlaceCheck(room, size) {
     for (const side of /** @type {const} */ ([1, -1])) {
       const area = buildSpot(body, x, y, rot, side).area('worst');
       const near = nearSides(x, y);
-      if (isInside(area, 'worst', ...near) && obstacles.every((other) => separation(area, other) >= -FLOAT_NOISE_CM)
+      if (isInside(area, 'worst', ...near) && (!isStraight(rot) || fitsArm(area)) && [...solid, ...obstacles].every((other) => separation(area, other) >= -FLOAT_NOISE_CM)
         && offer(describe({ x, y, rot, side }, 'here'))) break;
     }
     for (const [where, blocked] of /** @type {[Erecting['where'], Polygon[]][]} */ ([
@@ -332,13 +393,24 @@ export function createPlaceCheck(room, size) {
     return { code: 'stand', verdict: classify(rest), rest, sloped: rest.min < flat - FLOAT_NOISE_CM, moveCm };
   }
 
+  /** @param {number} wall @param {number} rest @returns {Finding} */
+  const outside = (wall, rest) => ({ code: 'outside', verdict: 'no_fit', wall, rest: { nominal: rest, min: rest, max: rest, decisive: '' } });
+
   /** @param {Polygon} polygon @returns {Finding | null} */
   function checkWalls(polygon) {
     const box = boundsOf(polygon);
     const beyond = [-box.y0, box.x1 - size.w, box.y1 - size.l, -box.x0];
     const most = Math.max(...beyond);
-    if (most <= FLOAT_NOISE_CM) return null;
-    return { code: 'outside', verdict: 'no_fit', wall: beyond.indexOf(most), rest: { nominal: -most, min: -most, max: -most, decisive: '' } };
+    if (most > FLOAT_NOISE_CM) return outside(sideWalls(size)[beyond.indexOf(most)], -most);
+    const gap = cut && corner ? separation(polygon, corner) : 0;
+    if (!cut || !corner || gap >= -FLOAT_NOISE_CM) return null;
+    // Es ragt über die innere Wand, an der es weniger weit übersteht.
+    const block = boundsOf(corner);
+    const { right, bottom } = cornerSides(cut.corner);
+    const overX = right ? box.x1 - block.x0 : block.x1 - box.x0;
+    const overY = bottom ? box.y1 - block.y0 : block.y1 - box.y0;
+    const upright = innerWalls(size).find((wall) => (wallFrame(size, wall).along[0] === 0) === (overX <= overY));
+    return outside(/** @type {number} */ (upright), gap);
   }
 
   /** Türen und Fenster an der geplanten Stelle. @param {Placed} item @param {Polygon} polygon */
@@ -348,6 +420,7 @@ export function createPlaceCheck(room, size) {
     /** @type {string[]} */
     const blockedWindows = [];
     for (const [id, opening] of Object.entries(room.openings)) {
+      if (opening.type === 'radiator') continue;
       const { start, along, inward, length: wallCm } = wallFrame(size, opening.wall);
       const from = opening.from.cm;
       const wide = opening.width.cm;
@@ -393,10 +466,11 @@ export function createPlaceCheck(room, size) {
   function checkGaps({ body, x, y, z, rot }, others) {
     if (!isStraight(rot)) return [];
     const own = boundsOf(rectangle(x, y, body.w.cm, body.d.cm, rot));
-    const neighbours = others.filter((other) => isStraight(other.rot)
-      && other.z < z + body.h.cm && z < other.z + other.body.h.cm).map((other) => ({
-      other, box: boundsOf(rectangle(other.x, other.y, other.body.w.cm, other.body.d.cm, other.rot)),
-    }));
+    const neighbours = [
+      ...fixed,
+      ...others.map((other) => ({ ...other, polygon: footprint(other), name: /** @type {const} */ ('otherSize'), from: undefined })),
+    ].filter((other) => isStraight(other.rot) && other.z < z + body.h.cm && z < other.z + other.body.h.cm)
+      .map((other) => ({ other, box: boundsOf(other.polygon) }));
     const turned = (rot / 90) % 2 === 1;
     return /** @type {const} */ ([['x', 'y', size.w, width, turned], ['y', 'x', size.l, length, !turned]]).map(([a, b, room_, measure, useDepth]) => {
       const lowKey = /** @type {'x0' | 'y0'} */ (`${a}0`);
@@ -415,16 +489,20 @@ export function createPlaceCheck(room, size) {
         if (box[highKey] <= own[lowKey] + FLOAT_NOISE_CM && box[highKey] > from) [from, before] = [box[highKey], next];
         if (box[lowKey] >= own[highKey] - FLOAT_NOISE_CM && box[lowKey] < to) [to, after] = [box[lowKey], next];
       }
-      /** @param {typeof neighbours[number] | null} next */
-      const size_ = (next) => (next
-        ? uncertainty((next.other.rot / 90) % 2 === (a === 'x' ? 0 : 1) ? next.other.body.w : next.other.body.d) : 0);
+      /** Unsicherheit des Nachbarn. Beim Heizkörper zählt längs der Wand auch sein Abstand von der Ecke. @param {typeof neighbours[number] | null} next @returns {[string, number]} */
+      const sizeOfNext = (next) => {
+        if (!next) return ['otherSize', 0];
+        const { body: { w, d }, rot: turn, name, from: offset } = next.other;
+        const lengthwise = (turn / 90) % 2 === (a === 'x' ? 0 : 1);
+        return [name, uncertainty(lengthwise ? w : d) + (lengthwise && offset ? uncertainty(offset) : 0)];
+      };
       // Stehen beide Grenzen an derselben Wand, spielt die Länge des Zimmers keine Rolle.
       const lowSide = !before || before.box[lowKey] + before.box[highKey] < room_;
       const highSide = !after || after.box[lowKey] + after.box[highKey] >= room_;
       const rest = restWithParts(to - from - (own[highKey] - own[lowKey]), [
         ['roomSize', lowSide === highSide ? uncertainty(measure) : 0],
         ['itemSize', uncertainty(useDepth ? body.d : body.w)],
-        ['otherSize', size_(before) + size_(after)],
+        sizeOfNext(before), sizeOfNext(after),
       ]);
       return /** @type {Finding} */ ({ code: 'space', verdict: classify(rest), rest });
     });
@@ -439,7 +517,27 @@ export function createPlaceCheck(room, size) {
     const other = obstacles.findIndex((obstacle, i) => others[i].z < z + body.h.cm && z < others[i].z + others[i].body.h.cm
       && separation(zone, obstacle) < -FLOAT_NOISE_CM);
     if (other >= 0) return other;
-    return isInside(zone, 'value', false, false) ? null : 'wall';
+    if (!isInside(zone, 'value', false, false) || (corner && separation(zone, corner) < -FLOAT_NOISE_CM)) return 'wall';
+    return fixed.some((next) => next.name === 'radiator' && next.z < z + body.h.cm && z < next.z + next.body.h.cm
+      && separation(zone, next.polygon) < -FLOAT_NOISE_CM) ? 'radiator' : null;
+  }
+
+  /** Heizkörper: steckt das Möbel darin, oder steht es nur dicht davor? @param {Placed} item @param {Polygon} polygon */
+  function checkRadiators({ body, z }, polygon) {
+    /** @type {Finding | null} */
+    let finding = null;
+    let near = false;
+    for (const { name, id, polygon: own, body: { h }, z: low, rot } of fixed) {
+      if (name !== 'radiator' || low >= z + body.h.cm || z >= low + h.cm) continue;
+      const gap = separation(polygon, own);
+      if (gap < Math.min(-FLOAT_NOISE_CM, finding ? finding.rest.nominal : 0)) {
+        finding = { code: 'radiator', verdict: 'no_fit', opening: id, rest: { nominal: gap, min: gap, max: gap, decisive: '' } };
+      }
+      const [, front] = axes(rot);
+      const ahead = /** @type {Polygon} */ (own.map(([x, y], i) => (i < 2 ? [x, y] : [x + front[0] * RADIATOR_CLEAR_CM, y + front[1] * RADIATOR_CLEAR_CM])));
+      if (separation(polygon, ahead) < -FLOAT_NOISE_CM) near = true;
+    }
+    return { finding: /** @type {Extract<Finding, { code: 'radiator' }> | null} */ (finding), near };
   }
 
   /** @param {Placed} item @returns {Polygon} */
@@ -452,8 +550,9 @@ export function createPlaceCheck(room, size) {
       const obstacles = others.map(footprint);
       /** @type {Finding[]} */
       const findings = [];
-      const outside = checkWalls(polygon);
-      if (outside) findings.push(outside);
+      const beyond = checkWalls(polygon);
+      if (beyond) findings.push(beyond);
+      const radiators = checkRadiators(item, polygon);
       let deepest = -FLOAT_NOISE_CM;
       let other = -1;
       obstacles.forEach((obstacle, i) => {
@@ -464,12 +563,13 @@ export function createPlaceCheck(room, size) {
       if (other >= 0) {
         findings.push({ code: 'overlap', verdict: 'no_fit', other, rest: { nominal: deepest, min: deepest, max: deepest, decisive: '' } });
       }
+      if (radiators.finding) findings.push(radiators.finding);
       const standing = checkStanding(item, polygon);
       const erect = checkErecting(item, obstacles);
       const { findings: doors, blockedWindows } = checkOpenings(item, polygon);
       findings.push(standing, ...doors);
       if (erect) findings.push(erect);
-      if (!outside) findings.push(...checkGaps(item, others));
+      if (!beyond) findings.push(...checkGaps(item, others));
 
       const finding = worst(findings);
       return {
@@ -477,6 +577,7 @@ export function createPlaceCheck(room, size) {
         finding,
         erecting: erect && 'erecting' in erect ? erect.erecting : null,
         blockedWindows,
+        nearRadiator: radiators.near,
         blockedFront: checkFront(item, others, obstacles),
       };
     },

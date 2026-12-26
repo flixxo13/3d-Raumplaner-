@@ -43,7 +43,7 @@ export function readLength({ label, min, max }, text) {
 }
 
 /**
- * Prüft die Eingaben und baut daraus ein Projekt nach Datenvertrag v4.
+ * Prüft die Eingaben und baut daraus ein Projekt nach Datenvertrag v5.
  * Bei mindestens einem Fehler gibt es kein Projekt.
  * Mit `base` ändert es nur Raum und Möbel, die die Seite zeigt. Alles andere bleibt erhalten.
  *

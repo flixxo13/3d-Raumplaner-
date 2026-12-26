@@ -1,7 +1,8 @@
+import { isPossibleCut } from '../core/corner.js';
 import { nearestPart } from '../core/wall-pick.js';
 import { sizeOf } from '../core/room.js';
 import { parseNumber } from '../data/form.js';
-import { WALL_NAMES, readRoom, toRoomValues } from '../data/room-form.js';
+import { WALL_NAMES, readRoom, toRoomValues, wallLabels } from '../data/room-form.js';
 import { drawPlan, slopeReach } from '../view2d/plan.js';
 import { element } from './dom.js';
 import { SOURCES, button, choiceField, showErrors, textField, valueOf } from './fields.js';
@@ -16,7 +17,7 @@ import { builtIn } from './part-card.js';
 const sourcesWith = (src) => (src === 'spec' ? [.../** @type {[string, string][]} */ ([['spec', 'aus Unterlagen']]), ...SOURCES] : SOURCES);
 
 /**
- * Formular für die Wandmaße und die Raumhöhe. Türen, Fenster und Schrägen entstehen danach direkt an der Wand.
+ * Formular für Form, Wandmaße und Raumhöhe. Türen, Fenster, Heizkörper und Schrägen entstehen danach direkt an der Wand.
  * @param {HTMLElement} body @param {Room | null} room
  * @param {(room: Room, part: Part | null) => void} onSave `part`: danach ausgewählt, wenn jemand es im Grundriss oder in der Liste angetippt hat
  */
@@ -28,15 +29,29 @@ export function fillRoomSheet(body, room, onSave) {
   const plan = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   plan.setAttribute('class', 'plan');
   plan.setAttribute('role', 'img');
-  plan.setAttribute('aria-label', 'Grundriss mit den Wänden A oben, B rechts, C unten, D links');
+  plan.setAttribute('aria-label', 'Grundriss, Wände im Uhrzeigersinn ab oben: A, B, C und so weiter');
 
   const pair = element('div', 'pair', '');
   pair.append(textField('width', 'Wand A und C', values.width, { unit: 'cm' }), textField('length', 'Wand B und D', values.length, { unit: 'cm' }));
 
+  const shapes = choiceField('corner', 'Form des Zimmers', [
+    ['none', 'Rechteck'], ['0', 'Ecke oben links fehlt'], ['1', 'Ecke oben rechts fehlt'], ['2', 'Ecke unten rechts fehlt'], ['3', 'Ecke unten links fehlt'],
+  ], values.corner ?? 'none');
+  for (const label of shapes.querySelectorAll('label > span')) {
+    label.replaceChildren(element('span', 'unseen', label.textContent ?? ''), element('i', '', ''));
+  }
+  const cutPair = element('div', 'pair', '');
+  cutPair.append(textField('cutWidth', '', values.cutWidth, { unit: 'cm' }), textField('cutLength', '', values.cutLength, { unit: 'cm' }));
+  const cornerNow = () => {
+    const value = valueOf(form, 'corner');
+    return value === 'none' ? null : Number(value);
+  };
+
   /** Übernimmt gültige Maße, sonst stehen die Fehler an den Feldern. @param {(room: Room) => Part | null} [choose] */
   function submit(choose = () => null) {
     const { room: next, errors } = readRoom({
-      width: valueOf(form, 'width'), length: valueOf(form, 'length'), sizeSrc: valueOf(form, 'sizeSrc'),
+      width: valueOf(form, 'width'), length: valueOf(form, 'length'),
+      corner: valueOf(form, 'corner'), cutWidth: valueOf(form, 'cutWidth'), cutLength: valueOf(form, 'cutLength'), sizeSrc: valueOf(form, 'sizeSrc'),
       height: valueOf(form, 'height'), heightSrc: valueOf(form, 'heightSrc'),
     }, room);
     showErrors(form, errors);
@@ -50,11 +65,26 @@ export function fillRoomSheet(body, room, onSave) {
       return cm !== null && cm >= 100 && cm <= 1500 ? cm : fallback;
     };
     const height = parseNumber(valueOf(form, 'height')) ?? 250;
-    drawPlan(plan, { w: size('width', 400), l: size('length', 350) },
-      (room?.slopes ?? []).map(({ wall, knee, angle }) => ({ wall, reachCm: Math.max(0, slopeReach(height, knee.cm, angle.deg)) })),
-      Object.values(room?.openings ?? {}).map((opening) => ({
+    const corner = cornerNow();
+    cutPair.hidden = corner === null;
+    for (const [key, text] of Object.entries(wallLabels(corner))) {
+      const label = form.querySelector(`[data-key="${key}"] label`);
+      if (label) label.textContent = text;
+    }
+    /** @type {import('../core/room.js').Size} */
+    const shown = { w: size('width', 400), l: size('length', 350) };
+    if (corner !== null) {
+      const cut = { corner, w: parseNumber(valueOf(form, 'cutWidth')) ?? 0, l: parseNumber(valueOf(form, 'cutLength')) ?? 0 };
+      shown.cut = isPossibleCut(shown, cut) ? cut : { corner, w: shown.w * 0.35, l: shown.l * 0.35 };
+    }
+    // Solange eine andere Form gewählt ist, stimmen die Wände der eingebauten Teile noch nicht.
+    const same = corner === (values.corner === undefined || values.corner === 'none' ? null : Number(values.corner));
+    drawPlan(plan, shown,
+      (same ? room?.slopes ?? [] : []).map(({ wall, knee, angle }) => ({ wall, reachCm: Math.max(0, slopeReach(height, knee.cm, angle.deg)) })),
+      (same ? Object.values(room?.openings ?? {}) : []).map((opening) => ({
         type: opening.type, wall: opening.wall, from: opening.from.cm, width: opening.width.cm,
         hinge: opening.type === 'door' ? opening.hinge : '', opens: opening.type === 'door' ? opening.opens : '',
+        depth: opening.type === 'radiator' ? opening.depth.cm : 0,
       })));
   }
 
@@ -85,8 +115,10 @@ export function fillRoomSheet(body, room, onSave) {
 
   form.append(
     plan,
-    element('p', 'note', 'Türen, Fenster und Schrägen: Tipp hier oder im Raum auf eine Wand.'),
+    element('p', 'note', 'Türen, Fenster, Heizkörper und Schrägen: Tipp hier oder im Raum auf eine Wand.'),
+    shapes,
     pair,
+    cutPair,
     choiceField('sizeSrc', 'Woher sind die Wandmaße?', sourcesWith(values.sizeSrc), values.sizeSrc),
     textField('height', 'Raumhöhe', values.height, { unit: 'cm', hint: 'An der höchsten Stelle, ohne Schräge.' }),
     choiceField('heightSrc', 'Woher ist die Raumhöhe?', sourcesWith(values.heightSrc), values.heightSrc),
