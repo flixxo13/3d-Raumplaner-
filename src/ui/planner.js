@@ -11,12 +11,13 @@ import { readStored, writeStored } from '../data/storage.js';
 import { createPlanner, footprintOf } from '../state/planner.js';
 import { createPlannerView } from '../view3d/planner-view.js';
 import { createAutoQuality } from './auto-quality.js';
+import { createClashLabels } from './clash-labels.js';
 import { element, find } from './dom.js';
 import { button, showErrors, textField, valueOf } from './fields.js';
 import { fillItemForm, fillItemList } from './item-sheet.js';
 import { createLightCard } from './light-card.js';
 import { createPartCard, measuresOf } from './part-card.js';
-import { checkPlacement } from './planner-check.js';
+import { checkPlacement, checkStuck } from './planner-check.js';
 import { describePlace } from './planner-messages.js';
 import { fillRoomSheet } from './room-sheet.js';
 import { checkWay } from './transport-check.js';
@@ -35,6 +36,7 @@ const viewButton = find('#view', HTMLButtonElement);
 const card = find('#card', HTMLElement);
 const partCard = find('#part', HTMLElement);
 const measures = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('.measure')]);
+const clashLabels = createClashLabels(find('#clashes', HTMLElement));
 const position = find('#position', HTMLFormElement);
 const openPosition = find('#open-position', HTMLButtonElement);
 const sheet = find('#sheet', HTMLElement);
@@ -49,7 +51,7 @@ const TAP_PX = 9;
 /** @param {string} message */
 function fail(message) {
   status.textContent = message;
-  for (const node of [bar, card, partCard, find('#light', HTMLElement), undo, whole, viewButton, hint, ...measures]) node.hidden = true;
+  for (const node of [bar, card, partCard, find('#light', HTMLElement), find('#clashes', HTMLElement), undo, whole, viewButton, hint, ...measures]) node.hidden = true;
 }
 
 async function start() {
@@ -96,6 +98,7 @@ async function start() {
     view.settle();
     view.draw();
     placeMeasures();
+    clashLabels.place(sheet.hidden ? findStuck().clashes : [], view.screenPoint, { width: canvas.clientWidth, height: canvas.clientHeight });
     if (lights.moving) requestDraw();
   }
 
@@ -104,9 +107,10 @@ async function start() {
     const shown = planner.room && sheet.hidden ? measuresOf(planner.room, planner.part) : [];
     measures.forEach((label, i) => {
       const { text, at } = shown[i] ?? { text: '' };
-      label.hidden = !text;
-      if (!text || !at) return;
-      const [x, y] = view.screenPoint(at);
+      const point = at && view.screenPoint(at);
+      label.hidden = !text || !point;
+      if (!text || !point) return;
+      const [x, y] = point;
       label.textContent = text;
       label.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
     });
@@ -167,6 +171,14 @@ async function start() {
     return misfits.names;
   }
 
+  /** Möbel, die in etwas stecken. Die schnelle Prüfung läuft auch beim Ziehen. @type {{ project: Project | null, found: import('../core/stuck.js').Stuck }} */
+  let clashing = { project: null, found: { stuck: [], clashes: [] } };
+  function findStuck() {
+    const { project, placements } = planner;
+    if (project && clashing.project !== project) clashing = { project, found: checkStuck(project, placements) };
+    return clashing.found;
+  }
+
   function refresh() {
     const { project, room, placements, selected, part } = planner;
     if (!project || !room || !sizeOf(room)) return;
@@ -177,6 +189,7 @@ async function start() {
       room, items: project.items, placements: placements.every(({ itemId }) => project.items[itemId].w) ? placements : [], selected, part,
       tone: judged?.message.tone ?? 'none',
       erectAt: showArea ? erecting.area : null,
+      stuck: findStuck().stuck,
       moving: planner.dragging,
     });
     if (judged && selected !== null) {

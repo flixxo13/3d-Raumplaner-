@@ -49,6 +49,15 @@ export function clip(polygon, a, b, c) {
   return kept;
 }
 
+/** Gemeinsame Fläche. @param {Polygon} polygon @param {Polygon} other Ecken im Uhrzeigersinn, wie bei `rectangle` @returns {Polygon} */
+export function intersection(polygon, other) {
+  return other.reduce((kept, p, i) => {
+    const q = other[(i + 1) % other.length];
+    const [dx, dy] = [q[0] - p[0], q[1] - p[1]];
+    return clip(kept, -dy, dx, dy * p[0] - dx * p[1]);
+  }, polygon);
+}
+
 /**
  * Abstand zweier Vielecke entlang der besten Trennlinie. Negativ: So weit stecken sie ineinander.
  * @param {Polygon} a @param {Polygon} b

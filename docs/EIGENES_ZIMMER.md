@@ -6,6 +6,12 @@ Seite `raum.html`. Ein rechteckiges oder L-förmiges Zimmer mit Dachschrägen, T
 
 Möbel antippen, dann ziehen. Nur ein ausgewähltes Möbel lässt sich ziehen, sonst verschiebt man beim Umschauen versehentlich etwas. Daneben dreht ein Finger die Ansicht, zwei Finger zoomen und verschieben. Beim Ziehen rastet ein Möbel an Wänden und Nachbarn ein. „Abstand“ nimmt dieselbe Stelle als Zahl. Jeder Schritt lässt sich zurücknehmen. „Ganzer Raum“ erscheint, sobald die Ansicht bewegt wurde. Gleiche Namen bekommen in der Anzeige eine Nummer.
 
+### Rot: steckt in etwas
+
+Steckt ein Möbel in einem anderen, in einer Wand, im Heizkörper oder in der Schräge, wird es sofort rot, in 2D und 3D, bei Tag und Nacht und schon beim Ziehen. Dasselbe gilt, wenn es höher ist als die Decke. Ein Schild mit ✕ sagt an der Stelle, worin es steckt. Zwei Möbel ineinander bekommen ein gemeinsames Schild. Der rote Umriss ist auch durch andere Möbel hindurch zu sehen.
+
+Rot heißt immer auch „Passt nicht“. Ist es nach den Maßen offen („Bitte nachmessen“), wird nichts rot. Türen, Aufrichten und Lücken stehen weiter nur in der Karte und in der Liste. Regeln: `src/core/stuck.js`, mit denselben Befunden wie das Urteil.
+
 ### Türen, Fenster, Heizkörper und Schrägen
 
 - Wand antippen, dann „+ Tür“, „+ Fenster“, „+ Heizung“ oder „+ Schräge“. Vordere Wände sind in 3D ausgeblendet, dort gilt ihr Buchstabe. Im kleinen Grundriss unter „Raum“ geht es genauso. Türen und Fenster in ausgeblendeten Wänden zeigt ein farbiger Streifen am Boden, er lässt sich antippen.

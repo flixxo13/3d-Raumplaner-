@@ -67,7 +67,11 @@ Stand: 26.12.2026, Musterzimmer am Commit, der diese Zeile enthält, übrige Pr�
 | Licht | Nachbesserung (Pull Request 13) über einen Link, 10 Screenshots: nachts Himmel taghell und Rollo grellweiß, Rollo am Tag ohne Stoff, „In 3D“ steht trotz räumlicher Ansicht da | FAIL | Galaxy S23, 26.12.2026 |
 | Licht | Zweite Nachbesserung: Tag und Nacht, jeweils Rollo offen und zu, Lampe an und aus, von innen auf das Fenster und in der Übersicht. Beschriftung nach dem Kippen aus der 2D-Ansicht | PASS | Chromium |
 | Licht | Zweite Nachbesserung über einen Link, flüssiges Ziehen | UNTESTED | Galaxy S23 |
+| Rot | Rot genau dann, wenn das Urteil aus demselben Grund „Passt nicht“ heißt (500 zufällige Zimmer), Stelle und Text je Fall von Hand gerechnet, `npm test` | PASS | Node 22, Linux |
+| Rot | Tag und Nacht in 2D und 3D, Kommode und Schrank mit Touch in 2D gezogen: rot schon beim Ziehen, nach „Rückgängig“ weg. Belegter Grafikspeicher bleibt gleich. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 mit Touch |
+| Rot | Rechenzeit der Prüfung: 0,05 ms bei 3, 0,7 ms bei 15 Möbeln | PASS | Chromium, Linux |
+| Rot | Dasselbe über einen Link, flüssiges Ziehen | UNTESTED | Galaxy S23 |
 
-Insgesamt 289 von 289 Tests bestanden. Typprüfung und Build ohne Fehler.
+Insgesamt 296 von 296 Tests bestanden. Typprüfung und Build ohne Fehler.
 
 Nicht geprüft: Vorleseprogramme, Safari, Firefox, ältere Geräte, Laptop mit Radeon 610M, Galaxy A55. Grau- und Weißkugel aus dem 3D-Leitfaden fehlen im Musterzimmer.
