@@ -62,8 +62,10 @@ Stand: 26.12.2026, Musterzimmer am Commit, der diese Zeile enthält, übrige Pr�
 | Licht | Uhrzeit, Rollo, Lampe, Himmelsrichtung samt Neuladen, Zimmer ohne Fenster, L-Form mit Schräge, Schrank und Fenster mit Touch ziehen, Grafikverlust. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 mit Touch |
 | Licht | Heizkörper zehnmal ein- und ausgebaut: belegter Grafikspeicher bleibt gleich. In Ruhe wird nichts gezeichnet | PASS | Chromium, Linux |
 | Licht | Musterzimmer nach dem Umbau des gemeinsamen Codes: Bild auf den Bildpunkt gleich | PASS | Chromium, Linux |
-| Licht | Aussehen und flüssiges Ziehen über einen Link | UNTESTED | Galaxy S23 |
+| Licht | Erste Fassung (Pull Request 12) über einen Link, 14 Screenshots: am Tag bei wenig Fensterlicht überbelichtet, nachts mit Rollo ganz schwarz | FAIL | Galaxy S23, 26.12.2026 |
+| Licht | Danach: Spiegelung und Belichtung richten sich nach dem Licht im Zimmer, Restlicht, Linien der Schräge nur beim Planen. `npm test` und Bildvergleich | PASS | Chromium, Linux, Handygröße |
+| Licht | Nachbesserung über einen Link, flüssiges Ziehen | UNTESTED | Galaxy S23 |
 
-Insgesamt 285 von 285 Tests bestanden. Typprüfung und Build ohne Fehler.
+Insgesamt 287 von 287 Tests bestanden. Typprüfung und Build ohne Fehler.
 
 Nicht geprüft: Vorleseprogramme, Safari, Firefox, ältere Geräte, Laptop mit Radeon 610M, Galaxy A55. Grau- und Weißkugel aus dem 3D-Leitfaden fehlen im Musterzimmer.

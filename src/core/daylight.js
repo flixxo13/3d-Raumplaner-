@@ -49,3 +49,25 @@ export function resolveLight(elevation, lampOn) {
 export function exposureFor(meanLight) {
   return 1.85 / Math.sqrt(meanLight + 0.004);
 }
+
+/** So viel Licht hat das Musterzimmer tagsüber im Mittel. Darauf sind Glanz und Belichtung abgestimmt. */
+const WELL_LIT = 0.24;
+
+/**
+ * Belichtung im eigenen Zimmer. Wie im Musterzimmer, aber nie so dunkel, dass man nicht mehr planen kann:
+ * nachts ein schwaches Restlicht, am Tag mehr.
+ * @param {number} meanLight mittlere Beleuchtung im Raum @param {number} day 0 Nacht, 1 heller Tag
+ */
+export function planningExposure(meanLight, day) {
+  const light = Math.max(meanLight, 1e-6);
+  const level = light * exposureFor(light);
+  const least = 0.12 + 0.18 * Math.min(1, Math.max(0, day));
+  return Math.hypot(level, least) / light;
+}
+
+/**
+ * Stärke der Umgebung, die sich in Flächen spiegelt. Sie hängt am Licht im Zimmer: Sonst überstrahlt sie bei kleinen
+ * oder abgewandten Fenstern alles, weil dann länger belichtet wird.
+ * @param {number} meanLight @param {number} sky Himmelslicht
+ */
+export const reflectionStrength = (meanLight, sky) => 0.55 * Math.min(sky, meanLight / WELL_LIT);

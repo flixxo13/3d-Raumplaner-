@@ -294,6 +294,9 @@ export function createPlannerRoom(room, size, materials) {
   });
 
   // Decke und Schrägen zeigen nur nach unten. Von oben schaut man dadurch hindurch.
+  /** Hilfen für die Schräge, nur beim Planen und von oben. */
+  const guides = new Group();
+  root.add(guides);
   /** @type {number[]} */
   const edges = [];
   const faces = ceilingFaces(size, planes);
@@ -312,7 +315,7 @@ export function createPlannerRoom(room, size, materials) {
       // Schrägen bleiben von oben als Schleier zu sehen, sonst wüsste man nicht, wo es niedrig wird.
       const veil = new Mesh(geometry, materials.veil);
       veil.renderOrder = 5;
-      root.add(veil);
+      guides.add(veil);
     }
   }
   for (const plane of planes) {
@@ -323,7 +326,7 @@ export function createPlannerRoom(room, size, materials) {
   const lineMaterial = new LineBasicMaterial({ color: 0xf2c879, transparent: true, opacity: 0.8, toneMapped: false });
   const lines = new BufferGeometry();
   lines.setAttribute('position', new BufferAttribute(new Float32Array(edges), 3));
-  root.add(new LineSegments(lines, lineMaterial));
+  guides.add(new LineSegments(lines, lineMaterial));
 
   const shell = new Mesh(mergeGeometries(bodies), materials.shell);
   shell.castShadow = true;
@@ -359,8 +362,9 @@ export function createPlannerRoom(room, size, materials) {
       root.traverse((node) => { if (node instanceof Mesh && node.geometry.userData.light) lit.push(node.geometry); });
       return lit;
     },
-    /** Blendet Wände aus, die zwischen Kamera und Zimmer stehen. @param {Vector3} camera @param {boolean} fromAbove */
-    cutAway(camera, fromAbove) {
+    /** Blendet Wände aus, die zwischen Kamera und Zimmer stehen. @param {Vector3} camera @param {boolean} fromAbove @param {boolean} planning */
+    cutAway(camera, fromAbove, planning) {
+      guides.visible = fromAbove || planning;
       for (const { group, traces, inside, origin } of walls) {
         group.visible = camera.clone().sub(origin).dot(inside) > 0;
         for (const trace of traces) trace.visible = !group.visible;

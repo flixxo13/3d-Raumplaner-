@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { exposureFor, resolveLight } from '../src/core/daylight.js';
+import { exposureFor, planningExposure, reflectionStrength, resolveLight } from '../src/core/daylight.js';
 import { createLightField } from '../src/core/light-field.js';
 
 /** @typedef {import('../src/core/light-field.js').LightScene} LightScene */
@@ -104,4 +104,22 @@ test('Tageszeit ändert Farbe und Stärke, die Lampe bleibt unabhängig', () => 
 test('Belichtung gleicht nur teilweise aus: Dunkles bleibt dunkler', () => {
   assert.ok(exposureFor(0.01) > exposureFor(0.3));
   assert.ok(0.01 * exposureFor(0.01) < 0.3 * exposureFor(0.3));
+});
+
+test('Im eigenen Zimmer bleibt auch die dunkelste Nacht erkennbar, gut beleuchtete Bilder ändern sich kaum', () => {
+  const shown = (/** @type {number} */ mean, /** @type {number} */ day) => mean * planningExposure(mean, day);
+  assert.ok(shown(0.00005, 0.03) > 0.1, 'Nacht, Rollo zu');
+  assert.ok(shown(0.003, 1) > 1.8 * shown(0.00005, 0), 'Rollo am Tag heller als nachts');
+  assert.ok(shown(0.3, 1) > shown(0.03, 1), 'mehr Licht bleibt heller');
+  assert.ok(Math.abs(shown(0.24, 1) / (0.24 * exposureFor(0.24)) - 1) < 0.06);
+  assert.ok(Number.isFinite(planningExposure(0, 0)));
+});
+
+test('Spiegelungen überstrahlen ein schwach beleuchtetes Zimmer nicht', () => {
+  assert.ok(Math.abs(reflectionStrength(0.24, 1) - 0.55) < 1e-9);
+  for (const mean of [0.003, 0.03, 0.1]) {
+    // Gleiches Verhältnis zum übrigen Licht wie im gut beleuchteten Zimmer
+    assert.ok(Math.abs(reflectionStrength(mean, 1) / mean - 0.55 / 0.24) < 1e-9);
+  }
+  assert.ok(reflectionStrength(0.24, 0.03) < 0.02, 'nachts mit Lampe fast keine');
 });
