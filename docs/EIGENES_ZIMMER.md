@@ -23,7 +23,16 @@ Regeln: `src/core/place.js`. Das schlechteste Teilurteil zählt, die vier Urteil
 
 Geht das Aufrichten an der Stelle nicht, sucht die Seite eine andere: erst zwischen den Möbeln, dann im leeren Zimmer. Gesucht wird im Raster von 10 cm und gerade zu den Wänden. Findet sie zu wenig freien Boden, gibt es kein „passt nicht“, sondern kein Urteil.
 
-**Nicht geprüft:** Weg durch Treppenhaus und Türen, der Weg vom Aufrichten zum Stellplatz, Heizkörper, Lampen, Balken, und Dachfenster. Ob Schranktüren und Schubladen wirklich ganz aufgehen, weiß die Seite nicht. Sie weist nur darauf hin, wenn etwas direkt davor steht. Bei „Regal“, „Anderes“ und Schränken aus dem Umzugs-Check fehlt dieser Hinweis.
+**Nicht geprüft:** Treppenhaus, Flure, Aufzug und der Platz zum Drehen vor und hinter den Türen, der Weg vom Aufrichten zum Stellplatz, Heizkörper, Lampen, Balken, und Dachfenster. Ob Schranktüren und Schubladen wirklich ganz aufgehen, weiß die Seite nicht. Sie weist nur darauf hin, wenn etwas direkt davor steht. Bei „Regal“, „Anderes“ und Schränken aus dem Umzugs-Check fehlt dieser Hinweis.
+
+## Weg durch die Türen
+
+Regeln: `src/core/transport.js`. Eigenes Urteil neben dem am Stellplatz, damit ein „Passt hier“ nie verdeckt, dass ein Möbel nicht hineinkommt.
+
+- Haustür, Wohnungstür und Zimmertür, jeweils mit freier Breite und Höhe. Die Türbreite im Raum zählt nicht, weil dort oft das größere Türblatt steht. Fehlt eine Tür, gibt es kein „passt“.
+- Jedes Stück gilt als Kiste, die gerade durch die Öffnung geht: aufrecht, gekippt oder schräg gekantet. Reserve 3 cm insgesamt, nicht je Seite.
+- „Passt nicht“ gibt es nur für kistenförmige Möbel: Schrank, Regal, Kommode. Bei Bett, Sofa, Tisch, Stuhl und „Anderes“ heißt es dann „Noch kein Urteil“, weil sich die echte Form vielleicht hindurchdrehen lässt.
+- Was aufgebaut werden muss, braucht die Angabe „am Stück“ oder „zerlegt“. Zerlegt zählt das ungünstigste Teil.
 
 ## Annahmen
 

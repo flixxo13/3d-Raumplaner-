@@ -143,6 +143,18 @@ export function createPlanner(write, onChange) {
       commit({ ...project, rooms: { ...project.rooms, [roomId]: room } });
     },
 
+    /** Freie Maße der Türen auf dem Weg ins Zimmer. @param {import('../core/transport.js').Doors} doors */
+    setDoors({ house, flat, room: entry }) {
+      const { project: now, roomId } = current();
+      const room = { ...now.rooms[roomId], entry };
+      if (!entry) delete room.entry;
+      commit({
+        ...now,
+        access: { ...(house ? { house } : {}), ...(flat ? { flat } : {}) },
+        rooms: { ...now.rooms, [roomId]: room },
+      });
+    },
+
     /** Legt ein Möbel an und stellt es hin. @param {Item} item */
     addItem(item) {
       const { project: now, placements } = current();

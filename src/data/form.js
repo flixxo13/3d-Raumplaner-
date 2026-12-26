@@ -43,7 +43,7 @@ export function readLength({ label, min, max }, text) {
 }
 
 /**
- * Prüft die Eingaben und baut daraus ein Projekt nach Datenvertrag v3.
+ * Prüft die Eingaben und baut daraus ein Projekt nach Datenvertrag v4.
  * Bei mindestens einem Fehler gibt es kein Projekt.
  * Mit `base` ändert es nur Raum und Möbel, die die Seite zeigt. Alles andere bleibt erhalten.
  *
@@ -104,6 +104,7 @@ export function readForm(values, base = null) {
   return {
     errors,
     project: {
+      ...base,
       schemaVersion: SCHEMA_VERSION,
       rooms: { ...base?.rooms, [roomId]: { ...(base?.rooms[roomId] ?? { slopes: [], openings: {} }), height: roomHeight } },
       items: { ...base?.items, [itemId]: item },

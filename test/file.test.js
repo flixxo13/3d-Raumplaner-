@@ -10,30 +10,37 @@ const cm = (value, src = 'measured') => ({ cm: value, src });
 
 // Nutzt jedes Feld des Datenvertrags, auch solche, die die Seite noch nicht zeigt.
 const full = () => ({
-  schemaVersion: 3,
+  schemaVersion: 4,
   rooms: {
     r1: {
       outline: [[0, 0], [400, 0], [400, 350], [0, 350]], outlineSrc: 'measured',
-      height: cm(250.5), northDeg: 12.5,
+      height: cm(250.5), northDeg: 12.5, entry: { w: cm(80), h: cm(198) },
       slopes: [{ wall: 3, knee: cm(0), angle: { deg: 45, src: 'estimated' } }],
       openings: {
         door1: { type: 'door', wall: 1, from: cm(10), width: cm(88.5), height: cm(200), hinge: 'end', opens: 'in' },
         window1: { type: 'window', wall: 1, from: cm(150), width: cm(120), height: cm(110), sill: cm(0, 'estimated') },
       },
     },
-    r2: { height: cm(240, 'estimated'), slopes: [], openings: {} },
+    r2: { height: cm(240, 'estimated'), slopes: [], openings: {}, entry: 'none' },
   },
   items: {
     i1: { name: 'Schrank „Groß“ 🚪', kind: 'wardrobe', w: cm(150, 'spec'), d: cm(60, 'spec'), h: cm(236, 'spec'), assembled: 'lying', assemblyHeight: cm(245) },
-    i2: { name: '<b>Regal</b>', d: cm(30), h: cm(200), assembled: 'standing' },
-    i3: { name: 'Bett', kind: 'bed', w: cm(140), d: cm(205), h: cm(110), frontH: cm(50), assembled: 'placed' },
+    i2: { name: '<b>Regal</b>', d: cm(30), h: cm(200), assembled: 'standing', transportParts: [{ w: cm(30), d: cm(2), h: cm(200) }] },
+    i3: { name: 'Bett', kind: 'bed', w: cm(140), d: cm(205), h: cm(110), frontH: cm(50), assembled: 'placed', transportParts: [] },
   },
+  access: { house: { w: cm(95), h: cm(205, 'estimated') }, flat: 'none' },
   layouts: { l1: { roomId: 'r1', placements: [{ itemId: 'i1', x: 75, y: 30, z: 0, rot: 90 }] } },
 });
 
 const bytesOf = (text) => new TextEncoder().encode(text);
 const parse = (data) => parseProject(bytesOf(typeof data === 'string' ? data : JSON.stringify(data)));
 const changed = (change) => { const data = full(); change(data); return data; };
+/** Nimmt weg, was es vor Version 4 nicht gab. */
+const withoutTransport = (p) => {
+  delete p.access;
+  for (const room of Object.values(p.rooms)) delete room.entry;
+  for (const item of Object.values(p.items)) delete item.transportParts;
+};
 const values = {
   roomHeight: '250', roomHeightSrc: 'measured', height: '236,5', heightSrc: 'spec',
   depth: '60', depthSrc: 'spec', assembled: 'standing', assemblyHeight: '245',
@@ -98,7 +105,7 @@ const rejected = {
   'null': ['null', 'not_a_project'],
   'Liste': ['[]', 'not_a_project'],
   'fremdes JSON': [{ name: 'x' }, 'not_a_project'],
-  'neuere Version': [changed((p) => { p.schemaVersion = 4; }), 'newer_version'],
+  'neuere Version': [changed((p) => { p.schemaVersion = 5; }), 'newer_version'],
   'unbekannte Version': [changed((p) => { p.schemaVersion = 0; }), 'schema'],
   'unbekanntes Feld': [changed((p) => { p.items.i1.color = 'rot'; }), 'schema'],
   'fehlendes Feld': [changed((p) => { delete p.items.i1.h; }), 'schema'],
@@ -120,6 +127,11 @@ const rejected = {
   'Tür länger als die Wand': [changed((p) => { p.rooms.r1.openings.door1.from.cm = 300; }), 'rules'],
   'Tür und Fenster überlappen': [changed((p) => { p.rooms.r1.openings.window1.from.cm = 50; }), 'rules'],
   'vorn höher als ganz': [changed((p) => { p.items.i3.frontH.cm = 111; }), 'rules'],
+  'Tür auf dem Weg ohne Höhe': [changed((p) => { delete p.access.house.h; }), 'schema'],
+  'Tür auf dem Weg mit fremdem Wort': [changed((p) => { p.access.flat = 'zu'; }), 'schema'],
+  'Tür auf dem Weg leer': [changed((p) => { p.access.flat = null; }), 'schema'],
+  '21 Teile': [changed((p) => { p.items.i2.transportParts = Array(21).fill(p.items.i2.transportParts[0]); }), 'schema'],
+  'Teil ohne Dicke': [changed((p) => { delete p.items.i2.transportParts[0].d; }), 'schema'],
   'leerer Name': [changed((p) => { p.items.i1.name = '  '; }), 'rules'],
   'Montagehöhe unter Schrankhöhe': [changed((p) => { p.items.i1.assemblyHeight.cm = 230; }), 'rules'],
   'Schräge an fehlender Wand': [changed((p) => { p.rooms.r1.slopes[0].wall = 4; }), 'rules'],
@@ -141,17 +153,25 @@ test('Alte Datei aus Version 1 bleibt lesbar, alle Angaben bleiben', () => {
   assert.equal(old.schemaVersion, 1);
   const { project, error } = parseProject(bytes);
   assert.equal(error, null);
-  assert.equal(project.schemaVersion, 3);
+  assert.equal(project.schemaVersion, 4);
   for (const room of Object.values(old.rooms)) room.openings = {};
-  assert.deepEqual(project, { ...old, schemaVersion: 3 });
+  assert.deepEqual(project, { ...old, schemaVersion: 4 });
   assert.equal(serialize(parse(serialize(project)).project), serialize(project));
 });
 
 test('Datei aus Version 2 bleibt lesbar, alle Angaben bleiben', () => {
-  const old = changed((p) => { p.schemaVersion = 2; delete p.items.i3.frontH; });
+  const old = changed((p) => { p.schemaVersion = 2; delete p.items.i3.frontH; withoutTransport(p); });
   const { project, error } = parse(old);
   assert.equal(error, null);
-  assert.deepEqual(project, { ...old, schemaVersion: 3 });
+  assert.deepEqual(project, { ...old, schemaVersion: 4 });
+});
+
+test('Datei aus Version 3 bleibt lesbar, Türen und Teile gelten als nicht erfasst', () => {
+  const old = changed((p) => { p.schemaVersion = 3; withoutTransport(p); });
+  const { project, error } = parse(old);
+  assert.equal(error, null);
+  assert.deepEqual(project, { ...old, schemaVersion: 4 });
+  assert.equal(project.access, undefined);
 });
 
 test('Version 1 mit unerlaubtem Inhalt wird nicht durch das Anheben gültig', () => {

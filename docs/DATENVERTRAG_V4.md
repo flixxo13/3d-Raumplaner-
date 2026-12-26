@@ -1,4 +1,4 @@
-# Datenvertrag v3
+# Datenvertrag v4
 
 Typen: `src/data/contract.js`. Schema: `src/data/project.schema.json`. Alle Längen in cm, alle Winkel in Grad.
 
@@ -10,10 +10,12 @@ Typen: `src/data/contract.js`. Schema: `src/data/project.schema.json`. Alle Län
 
 | Feld | Pflicht | Bedeutung |
 |---|---|---|
-| `schemaVersion` | ja | `3` |
+| `schemaVersion` | ja | `4` |
 | `rooms.<id>.height` | ja | Raumhöhe |
 | `rooms.<id>.outline` | nein | Eckpunkte im Uhrzeigersinn, Wand `i` läuft von Punkt `i` zum nächsten |
 | `rooms.<id>.outlineSrc` | nein | Herkunft der Wandlängen. Fehlt sie, rechnet die Prüfung mit „geschätzt“ |
+| `rooms.<id>.entry` | nein | Tür, durch die Möbel in diesen Raum kommen: freie Breite `w` und freie Höhe `h` bei offener Tür, oder `"none"` |
+| `access.house`, `access.flat` | nein | Haustür und Wohnungstür, wie `entry`. `"none"` heißt: gibt es nicht |
 | `rooms.<id>.northDeg` | nein | siehe oben |
 | `rooms.<id>.slopes` | ja | Liste aus `wall`, `knee` (Kniestock), `angle` (Neigung), beide mit Herkunft |
 | `rooms.<id>.openings.<id>` | nein | Tür oder Fenster, siehe unten. `openings` selbst ist Pflicht, auch leer: `{}` |
@@ -24,6 +26,7 @@ Typen: `src/data/contract.js`. Schema: `src/data/project.schema.json`. Alle Län
 | `items.<id>.w` | nein | Breite, für die Höhenprüfung nicht nötig |
 | `items.<id>.assembled` | ja | `lying` (liegend aufbauen, dann aufrichten), `standing` (im Stehen aufbauen) oder `placed` (nur hinstellen) |
 | `items.<id>.assemblyHeight` | nein | nötige Raumhöhe für stehenden Aufbau laut Hersteller |
+| `items.<id>.transportParts` | nein | Teile, in die es zum Tragen zerlegt wird, je `h` (Länge), `w` (Breite), `d` (Dicke). Leere Liste: am Stück. Fehlt es, gilt nur bei `placed` „am Stück“ |
 | `layouts.<id>` | ja | `roomId` und `placements` mit `itemId`, `x`, `y`, `z`, `rot` |
 
 ## Türen und Fenster
@@ -48,7 +51,7 @@ Typen: `src/data/contract.js`. Schema: `src/data/project.schema.json`. Alle Län
 
 ## Grenzen
 
-- Datei höchstens 1 MB, UTF-8. 1 bis 20 Räume, höchstens 500 Möbel, 50 Aufstellungen und 40 Öffnungen je Raum.
+- Datei höchstens 1 MB, UTF-8. 1 bis 20 Räume, höchstens 500 Möbel, 20 Teile je Möbel, 50 Aufstellungen und 40 Öffnungen je Raum.
 - Längen 1 bis 5000 cm, Kniestock, `from` und `sill` ab 0 cm. Neigung 1 bis 89°. `rot` und `northDeg` von 0 bis unter 360.
 - IDs beginnen mit einem Buchstaben, danach Buchstaben, Ziffern, `_` und `-`, höchstens 40 Zeichen.
 - Unbekannte Felder sind verboten. `__proto__` wird ignoriert.
@@ -62,4 +65,4 @@ Typen: `src/data/contract.js`. Schema: `src/data/project.schema.json`. Alle Län
 - **Browser:** Der letzte geprüfte Stand liegt in IndexedDB, Datenbank `umzugs-check`. Bei zwei offenen Tabs gilt der zuletzt gespeicherte.
 - **Eingabeseite:** Sie zeigt den ersten Raum und das erste Möbelstück, das aufgebaut werden muss. Alles andere in der Datei bleibt erhalten.
 - **Zimmerseite:** Sie zeigt den ersten Raum und seine erste Aufstellung. Bisher gehen nur Rechtecke mit der Ecke bei 0, 0.
-- **Alte Dateien:** `validateProject` in `src/data/file.js` hebt Version 1 an: `openings` wird von einer leeren Liste zu `{}`, sonst ändert sich nichts. Version 2 kannte nur `frontH` nicht. Testdatei: `test/fixtures/projekt-v1.json`. Eine ältere Seite kann Dateien aus Version 3 nicht lesen und sagt das.
+- **Alte Dateien:** `validateProject` in `src/data/file.js` hebt Version 1 an: `openings` wird von einer leeren Liste zu `{}`, sonst ändert sich nichts. Version 2 kannte `frontH` nicht, Version 3 kannte `entry`, `access` und `transportParts` nicht. Testdatei: `test/fixtures/projekt-v1.json`. Eine ältere Seite kann Dateien aus Version 4 nicht lesen und sagt das.

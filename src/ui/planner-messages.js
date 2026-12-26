@@ -20,7 +20,7 @@ const MEASURES = {
   doorWidth: 'die Türbreite', doorFrom: 'der Abstand der Tür von der Ecke',
 };
 
-const TITLES = { fits: 'Passt', tight: 'Knapp', remeasure: 'Bitte nachmessen', no_fit: 'Passt nicht' };
+const TITLES = { fits: 'Passt hier', tight: 'Knapp', remeasure: 'Bitte nachmessen', no_fit: 'Passt nicht' };
 const LOOKS = {
   fits: { tone: 'fits', symbol: '✓' }, tight: { tone: 'tight', symbol: '!' },
   remeasure: { tone: 'remeasure', symbol: '?' }, no_fit: { tone: 'no-fit', symbol: '✕' },

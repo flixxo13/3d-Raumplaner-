@@ -37,7 +37,7 @@ test('Ziehen: viele Schritte, ein Speichern, ein Rückgängig', () => {
 
 test('Beispiel wird nie gespeichert, der eigene Stand bleibt und bekommt das neue Zimmer', () => {
   const own = {
-    schemaVersion: 3, rooms: { r1: { height: { cm: 240, src: 'measured' }, slopes: [], openings: {} } },
+    schemaVersion: 4, rooms: { r1: { height: { cm: 240, src: 'measured' }, slopes: [], openings: {} } },
     items: { i1: { name: 'Schrank', d: { cm: 60, src: 'spec' }, h: { cm: 200, src: 'spec' }, assembled: 'lying' } },
     layouts: { l1: { roomId: 'r1', placements: [] } },
   };
@@ -108,7 +108,7 @@ test('Texte: jedes Urteil mit Symbol, Wort und Grund', () => {
   say('überschneidet', (p) => { p.layouts.l1.placements.push({ itemId: 'bed', x: 300, y: 100, z: 0, rot: 0 }); });
   const titles = Object.fromEntries([...texts].map(([name, { title }]) => [name, title]));
   assert.deepEqual(titles, {
-    passt: 'Passt', umweg: 'Passt mit Umweg', schräge: 'Passt nicht', geschätzt: 'Bitte nachmessen',
+    passt: 'Passt hier', umweg: 'Passt mit Umweg', schräge: 'Passt nicht', geschätzt: 'Bitte nachmessen',
     'ohne Maß': 'Noch kein Urteil', tür: 'Passt nicht', überschneidet: 'Hier kein Platz',
   });
   for (const { symbol, title, reason, advice } of texts.values()) {
@@ -146,6 +146,6 @@ test('Schrank: Bett direkt davor gibt einen Hinweis und ändert das Urteil nicht
   project.items.wardrobe.assembled = 'placed';
   project.layouts.l1.placements.push({ itemId: 'bed', x: 300, y: 170, z: 0, rot: 0 });
   const blocked = messageFor(project);
-  assert.equal(blocked.title, 'Passt');
+  assert.equal(blocked.title, 'Passt hier');
   assert.match(blocked.advice, /Direkt davor steht „Bett“, Türen gehen vielleicht nicht ganz auf/);
 });

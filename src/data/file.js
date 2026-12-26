@@ -61,8 +61,8 @@ export function validateProject(data) {
     return fail('newer_version', 'Die Datei stammt aus einer neueren Version. Lade die Seite neu und versuch es noch einmal.');
   }
   const second = version === 1 ? fromVersion1(/** @type {Record<string, unknown>} */ (data)) : data;
-  // Version 3 kennt zusätzlich nur das freiwillige Feld `frontH`.
-  const current = version === 1 || version === 2 ? { .../** @type {object} */ (second), schemaVersion: SCHEMA_VERSION } : data;
+  // Version 3 und 4 kennen nur freiwillige Felder zusätzlich.
+  const current = version === 1 || version === 2 || version === 3 ? { .../** @type {object} */ (second), schemaVersion: SCHEMA_VERSION } : data;
   if (!validateSchema(current)) {
     const place = validateSchema.errors?.[0]?.instancePath || '/';
     return fail('schema', `Die Datei enthält fehlende, unbekannte oder ungültige Angaben. Stelle: ${place}`);
