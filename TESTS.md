@@ -44,6 +44,13 @@ Stand: 26.12.2026, Musterzimmer am Commit, der diese Zeile enthält, übrige Pr�
 | Türen | Türen eintragen, Fehleingabe, Teile anlegen und entfernen, Urteil in Karte und Liste, Neuladen. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 mit Touch |
 | Türen | Dasselbe über einen Link | UNTESTED | Galaxy S23 |
 
-Insgesamt 216 von 216 Tests bestanden. Typprüfung und Build ohne Fehler.
+| Einbauen | Nächste passende Stelle für Tür und Fenster: gültig und keine nähere übersehen, gegen Abtastung in 400 zufälligen Räumen, `npm test` | PASS | Node 22.24.0, Linux |
+| Einbauen | Antippen in 3D und von oben, ausgeblendete Wände, Ziehen aus drei Blickrichtungen, Wechsel an der Ecke, `npm test` | PASS | Node 22.24.0, Linux |
+| Einbauen | Ein Ziehen ergibt ein Speichern und ein „Rückgängig“, das Urteil folgt der Tür, Datei bleibt gültig, `npm test` | PASS | Node 22.24.0, Linux |
+| Einbauen | Wand antippen, Tür und Schräge einbauen, in 2D und 3D ziehen, Zahl und Fehleingabe, Neuladen. Dazu Möbel ziehen, drehen und zoomen wie bisher. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 mit Touch |
+| Einbauen | Fenster zehnmal ein- und ausgebaut: belegter Grafikspeicher bleibt gleich | PASS | Chromium, Linux |
+| Einbauen | Dasselbe über einen Link | UNTESTED | Galaxy S23 |
+
+Insgesamt 230 von 230 Tests bestanden. Typprüfung und Build ohne Fehler.
 
 Nicht geprüft: Vorleseprogramme, Safari, Firefox, ältere Geräte, Laptop mit Radeon 610M, Galaxy A55. Grau- und Weißkugel aus dem 3D-Leitfaden fehlen im Musterzimmer.

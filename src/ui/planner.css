@@ -51,6 +51,7 @@ button:focus-visible, .chip:focus-visible, .input input:focus-visible, .choices 
 #back { left: calc(0.75rem + env(safe-area-inset-left)); }
 #undo { right: calc(0.75rem + env(safe-area-inset-right)); }
 
+#view { left: 50%; translate: -50% 0; }
 #whole { top: calc(4rem + env(safe-area-inset-top)); right: calc(0.75rem + env(safe-area-inset-right)); }
 
 #status, #hint {
@@ -68,9 +69,10 @@ button:focus-visible, .chip:focus-visible, .input input:focus-visible, .choices 
 }
 #status { top: 40%; }
 #hint { top: calc(7.25rem + env(safe-area-inset-top)); }
+#whole[hidden] ~ #hint { top: calc(4rem + env(safe-area-inset-top)); }
 #status:empty { display: none; }
 
-#bar, #card {
+#bar, .card {
   position: fixed;
   left: 50%;
   bottom: calc(0.75rem + env(safe-area-inset-bottom));
@@ -82,12 +84,14 @@ button:focus-visible, .chip:focus-visible, .input input:focus-visible, .choices 
 }
 #bar, .buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
 #bar button, .buttons button { padding: 0 0.25rem; white-space: nowrap; }
-#card { padding: 0.75rem; border-left: 5px solid var(--tone); }
+#bar { grid-template-columns: repeat(2, 1fr); }
+.card { padding: 0.75rem; }
+#card { border-left: 5px solid var(--tone); }
 .card-head { display: flex; align-items: center; gap: 0.625rem; }
 .card-title { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.5rem; }
 .card-title strong { font-size: 1.1875rem; line-height: 1.2; }
 .card-title span { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
-#card-close { width: 2.75rem; padding: 0; border-color: transparent; }
+.card-close { width: 2.75rem; padding: 0; border-color: transparent; }
 .symbol {
   display: grid;
   place-items: center;
@@ -114,6 +118,31 @@ button:focus-visible, .chip:focus-visible, .input input:focus-visible, .choices 
 .door-head { display: flex; align-items: center; gap: 0.625rem; }
 #position { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; padding-bottom: 0.625rem; }
 #position .field { margin: 0; }
+
+/* Wand, Tür, Fenster, Schräge: niedrig halten, damit der Raum darüber sichtbar bleibt. */
+.quiet { border-color: transparent; color: var(--error); font-weight: 400; }
+.numbers { display: grid; grid-template-columns: repeat(var(--count), 1fr); gap: 0.5rem; }
+.numbers .field { margin: 0; }
+.numbers .input input { padding: 0 1.75rem 0 0.5rem; }
+.numbers .input span { right: 0.375rem; font-size: 0.875rem; }
+#part .buttons { grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); margin-top: 0.5rem; }
+#part .buttons.existing { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
+#part form .buttons button { font-size: 0.875rem; }
+#part .error:empty { display: none; }
+
+/* Abstände an der Wand, folgen der Tür beim Ziehen. */
+.measure {
+  position: fixed;
+  left: 0;
+  top: 0;
+  padding: 0 0.375rem;
+  border-radius: 0.375rem;
+  background: var(--panel);
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+}
 
 #sheet {
   position: fixed;
@@ -178,8 +207,6 @@ button:focus-visible, .chip:focus-visible, .input input:focus-visible, .choices 
 .block-head { display: flex; align-items: center; justify-content: space-between; }
 #sheet .block-head h3 { margin: 0; }
 .block-head button { padding: 0 0.25rem; border-color: transparent; color: var(--muted); font-weight: 400; }
-.adders { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin-top: 1.25rem; }
-.adders button { padding: 0 0.25rem; }
 
 .list { display: grid; gap: 0.5rem; }
 .item { display: flex; width: 100%; align-items: center; gap: 0.625rem; min-height: 3.25rem; background: var(--raised); border-color: transparent; text-align: left; }
@@ -202,6 +229,6 @@ button:focus-visible, .chip:focus-visible, .input input:focus-visible, .choices 
 
 /* Handy quer: Karte an den Rand, der Raum bleibt frei. */
 @media (max-height: 30rem) and (orientation: landscape) {
-  #bar, #card { left: auto; right: calc(0.75rem + env(safe-area-inset-right)); translate: none; width: 21rem; }
+  #bar, .card { left: auto; right: calc(0.75rem + env(safe-area-inset-right)); translate: none; width: 21rem; }
   #sheet { max-height: 100%; border-radius: 0; }
 }

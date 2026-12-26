@@ -1,14 +1,15 @@
 import {
   ACESFilmicToneMapping, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, EdgesGeometry, HemisphereLight,
-  LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Plane, Raycaster,
+  LineBasicMaterial, LineLoop, LineSegments, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Plane, Raycaster,
   Scene, Shape, ShapeGeometry, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { sizeOf } from '../core/room.js';
+import { bottomOf, ceilingFaces, nominalPlanes, planeAt, sizeOf, wallFrame, wallTop } from '../core/room.js';
+import { dragAlong, pickPart } from '../core/wall-pick.js';
 import { TONES, createFurniture } from './planner-furniture.js';
 import { createPlannerMaterials } from './planner-materials.js';
-import { createPlannerRoom } from './planner-room.js';
+import { WALL_CM, createPlannerRoom } from './planner-room.js';
 import { toPlan, toScene } from './units.js';
 
 /**
@@ -17,11 +18,19 @@ import { toPlan, toScene } from './units.js';
  * @typedef {import('../data/contract.js').Item} Item
  * @typedef {import('../data/contract.js').Placement} Placement
  * @typedef {import('./planner-furniture.js').Furniture} Furniture
+ * @typedef {import('../core/wall-pick.js').Part} Part
+ * @typedef {{ kind: 'item', index: number, point: [number, number, number] }} ItemHit
+ * @typedef {{ kind: 'part', part: Part, z: number }} RoomHit
  */
 
 const PIXEL_RATIO = { low: 1, medium: 1.5, high: 2 };
 /** So viel größer als das Möbel ist die Fläche, die ein Finger trifft, in Metern je Seite. */
 const TOUCH_MARGIN = 0.04;
+/** So nah an einem Wandbuchstaben gilt eine Berührung ihm, in CSS-Pixeln. */
+const LETTER_PX = 24;
+/** Ab hier, gemessen von senkrecht, gilt der Blick als „von oben“. In Bogenmaß. */
+const FROM_ABOVE = 0.35;
+const ACCENT = 0xf2c879;
 
 /**
  * @param {HTMLCanvasElement} canvas @param {() => void} onChange die Ansicht muss neu gezeichnet werden
@@ -100,9 +109,56 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
   const area = new Mesh(new BufferGeometry(), areaMaterial);
   area.renderOrder = 3;
   frame.renderOrder = 4;
-  scene.add(frame, edges, area);
+  // Ausgewählte Wand, Tür, Schräge oder ausgewähltes Fenster, auch durch eine ausgeblendete Wand hindurch zu sehen.
+  const glow = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.3, depthTest: false, depthWrite: false, side: DoubleSide, toneMapped: false }));
+  const glowLine = new LineLoop(new BufferGeometry(), new LineBasicMaterial({ color: ACCENT, depthTest: false, transparent: true, toneMapped: false }));
+  const ruler = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, toneMapped: false }));
+  glow.renderOrder = glowLine.renderOrder = ruler.renderOrder = 6;
+  glow.visible = glowLine.visible = ruler.visible = false;
+  scene.add(frame, edges, area, glow, glowLine, ruler);
   /** @type {Item | null} */
   let framed = null;
+
+  /** @param {Mesh | LineSegments | LineLoop} target @param {[number, number, number][]} plan @param {number[]} [index] */
+  function setPoints(target, plan, index) {
+    target.geometry.dispose();
+    target.geometry = new BufferGeometry();
+    target.geometry.setAttribute('position', new BufferAttribute(new Float32Array(plan.flatMap((point) => toScene(point))), 3));
+    if (index) target.geometry.setIndex(index);
+  }
+
+  /** @param {Room} room @param {Part | null} part */
+  function showPart(room, part) {
+    const size = sizeOf(room);
+    const visible = Boolean(part && size);
+    glow.visible = glowLine.visible = visible;
+    ruler.visible = visible && part?.kind === 'opening';
+    if (!part || !size) return;
+    const planes = nominalPlanes(room, size);
+    /** @type {[number, number, number][]} */
+    let corners = [];
+    if (part.kind === 'slope') {
+      const face = ceilingFaces(size, planes).find(({ plane }) => plane === planes[part.index + 1]);
+      corners = (face?.polygon ?? []).map(([x, y]) => [x, y, planeAt(/** @type {import('../core/room.js').Plane} */ (face?.plane), x, y)]);
+    } else {
+      const opening = part.kind === 'opening' ? room.openings[part.id] : null;
+      const wall = part.kind === 'wall' ? part.wall : /** @type {import('../core/room.js').Opening} */ (opening).wall;
+      const { start, along, inward, length } = wallFrame(size, wall);
+      /** @param {number} s @param {number} z @returns {[number, number, number]} */
+      const at = (s, z) => [start[0] + along[0] * s + inward[0] * 2, start[1] + along[1] * s + inward[1] * 2, z];
+      if (opening) {
+        const [low, from, to] = [bottomOf(opening), opening.from.cm, opening.from.cm + opening.width.cm];
+        const high = low + opening.height.cm;
+        corners = [at(from, low), at(to, low), at(to, high), at(from, high)];
+        const middle = (low + high) / 2;
+        setPoints(ruler, [[0, from], [to, length]].filter(([a, b]) => b > a).flatMap(([a, b]) => [
+          at(a, middle), at(b, middle), at(a, middle - 8), at(a, middle + 8), at(b, middle - 8), at(b, middle + 8),
+        ]));
+      } else corners = [at(0, 0), at(length, 0), ...wallTop(size, planes, wall).reverse().map(([s, z]) => at(s, z))];
+    }
+    setPoints(glow, corners, corners.slice(2).flatMap((_, i) => [0, i + 1, i + 2]));
+    setPoints(glowLine, corners);
+  }
 
   /** @param {Item} item */
   function buildFrame(item) {
@@ -130,13 +186,17 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
   function buildRoom(room) {
     const size = sizeOf(room);
     if (!size) throw new Error('Dieses Zimmer lässt sich nicht zeichnen.');
+    const before = model && extent.clone();
     if (model) {
       scene.remove(model.root);
       model.dispose();
     }
     model = createPlannerRoom(room, size, materials);
     scene.add(model.root);
+    model.cutAway(camera.position, isFromAbove());
     extent = new Vector3(...toScene([size.w, size.l, room.height.cm]));
+    // Beim Ziehen einer Tür entsteht das Zimmer oft neu. Licht und Kamera hängen nur an seiner Größe.
+    if (before?.equals(extent)) return false;
     const middle = extent.clone().multiplyScalar(0.5);
     const radius = extent.length() / 2 + 0.3;
     sun.target.position.copy(middle);
@@ -146,7 +206,10 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
     controls.cursor.set(middle.x, 0.6, middle.z);
     controls.maxTargetRadius = Math.max(extent.x, extent.z) / 2;
     controls.maxDistance = radius * 7;
+    return true;
   }
+
+  const isFromAbove = () => controls.getPolarAngle() < FROM_ABOVE;
 
   /** Blickrichtung, bei der Schrägen und Fenster hinten liegen, also zu sehen sind. @param {Room} room */
   function bestDirection(room) {
@@ -209,20 +272,22 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
     return raycaster.ray;
   }
 
+  /** @param {import('three').Ray} ray @returns {import('../core/wall-pick.js').Ray} */
+  const toPlanRay = ({ origin, direction }) => ({ origin: toPlan(origin.x, origin.y, origin.z), direction: [direction.x, direction.z, direction.y] });
+
   return {
     /**
      * Zeigt den Stand. Baut nur neu, was sich geändert hat.
-     * @param {{ room: Room, items: Project['items'], placements: readonly Placement[], selected: number | null,
+     * @param {{ room: Room, items: Project['items'], placements: readonly Placement[], selected: number | null, part: Part | null,
      *   tone: string, erectAt: [number, number][] | null }} state
      */
-    show({ room, items, placements, selected, tone, erectAt }) {
+    show({ room, items, placements, selected, part, tone, erectAt }) {
       if (room !== shownRoom) {
-        const first = shownRoom === null;
-        const before = extent.clone();
-        buildRoom(room);
+        const resized = buildRoom(room);
         shownRoom = room;
-        if (first || !before.equals(extent)) resetCamera();
+        if (resized) resetCamera();
       }
+      showPart(room, part);
       const next = placements.map(({ itemId }, i) => {
         const item = items[itemId];
         const old = pieces[i];
@@ -288,11 +353,12 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
     get cameraMoved() { return touched; },
     get viewpoint() { return viewpoint; },
     resetCamera,
-    /** Der Finger gehört gerade einem Möbel, die Kamera hält still. @param {boolean} enabled */
-    setCameraEnabled(enabled) { controls.enabled = enabled; },
-
-    /** Möbel unter dem Finger, das vorderste zuerst. @param {number} clientX @param {number} clientY */
-    pick(clientX, clientY) {
+    /**
+     * Möbel, Tür, Fenster, Wand oder Schräge unter dem Finger, das vorderste zuerst.
+     * @param {number} clientX @param {number} clientY @param {string | null} selectedId ausgewählte Tür oder ausgewähltes Fenster
+     * @returns {ItemHit | RoomHit | null}
+     */
+    pick(clientX, clientY, selectedId) {
       const ray = aim(clientX, clientY);
       /** @type {{ index: number, point: [number, number, number], distance: number } | null} */
       let nearest = null;
@@ -306,7 +372,30 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
         const distance = hit.distanceTo(ray.origin);
         if (!nearest || distance < nearest.distance) nearest = { index, point: toPlan(hit.x, hit.y, hit.z), distance };
       });
-      return /** @type {{ index: number, point: [number, number, number], distance: number } | null} */ (nearest);
+      const item = /** @type {{ index: number, point: [number, number, number], distance: number } | null} */ (nearest);
+      const size = shownRoom && sizeOf(shownRoom);
+      if (shownRoom && size && model) {
+        const { hidden } = model;
+        const fromAbove = isFromAbove();
+        const hit = pickPart(shownRoom, size, toPlanRay(ray), { hidden, fromAbove, wallCm: WALL_CM, selectedId });
+        // Eine Schräge ist nur ein Schleier: Was darunter steht, geht vor.
+        if (hit && (!item || (hit.part.kind !== 'slope' && hit.distance / 100 < item.distance))) return { kind: 'part', part: hit.part, z: hit.z };
+        // Der Buchstabe steht für seine Wand, wenn sie ausgeblendet ist oder von oben schmal aussieht.
+        const box = canvas.getBoundingClientRect();
+        const wall = item ? -1 : model.letters.findIndex((letter, i) => {
+          if (!hidden[i] && !fromAbove) return false;
+          const at = letter.clone().project(camera);
+          return Math.hypot(((at.x + 1) / 2) * box.width - (clientX - box.left), ((1 - at.y) / 2) * box.height - (clientY - box.top)) <= LETTER_PX;
+        });
+        if (wall >= 0) return { kind: 'part', part: { kind: 'wall', wall, at: null }, z: 0 };
+      }
+      return item && { kind: 'item', index: item.index, point: item.point };
+    },
+
+    /** Wand und Stelle darauf, an die der Finger eine Öffnung zieht. @param {number} clientX @param {number} clientY @param {number} wall @param {number} z */
+    wallPoint(clientX, clientY, wall, z) {
+      const size = shownRoom && sizeOf(shownRoom);
+      return size && model ? dragAlong(size, wall, z, toPlanRay(aim(clientX, clientY)), model.hidden) : null;
     },
 
     /** Stelle im Grundriss unter dem Finger, in der angegebenen Höhe. @param {number} clientX @param {number} clientY @param {number} heightCm */
@@ -326,7 +415,7 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
     prepare: () => renderer.compileAsync(scene, camera),
     settle: () => controls.update(),
     draw() {
-      model?.cutAway(camera.position);
+      model?.cutAway(camera.position, isFromAbove());
       renderer.render(scene, camera);
     },
     /** Nach einem Verlust der Grafikkarte. */
