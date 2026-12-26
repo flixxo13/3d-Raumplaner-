@@ -15,8 +15,12 @@
     "schema": "node scripts/build-schema.js"
   },
   "devDependencies": {
+    "@types/three": "0.187.0",
     "ajv": "8.20.0",
     "typescript": "7.1.2",
     "vite": "8.4.6"
+  },
+  "dependencies": {
+    "three": "0.187.0"
   }
 }
