@@ -14,23 +14,27 @@
     <canvas id="room" tabindex="0" role="img" aria-label="Zimmer in 3D. Alle Möbel mit ihrem Urteil stehen auch in der Liste unter „Möbel“."></canvas>
     <p id="status" role="status">Zimmer wird aufgebaut …</p>
 
-    <a class="chip" id="back" href="./">Umzugs-Check</a>
+    <a class="chip" id="back" href="./" aria-label="Zurück zum Umzugs-Check">‹ Check</a>
     <button type="button" class="chip" id="undo" hidden>Rückgängig</button>
+    <button type="button" class="chip" id="view" hidden>In 2D</button>
     <button type="button" class="chip" id="whole" hidden>Ganzer Raum</button>
+    <span class="measure" aria-hidden="true" hidden></span>
+    <span class="measure" aria-hidden="true" hidden></span>
 
-    <p id="hint" hidden>Möbel antippen, dann ziehen. Daneben dreht ein Finger den Raum, zwei Finger zoomen.</p>
+    <p id="hint" hidden>Möbel oder Wand antippen. Daneben dreht ein Finger den Raum, zwei Finger zoomen.</p>
 
     <nav id="bar" aria-label="Zimmer" hidden>
       <button type="button" id="open-items">Möbel</button>
       <button type="button" id="open-room">Raum</button>
-      <button type="button" id="view">Von oben</button>
     </nav>
 
-    <section id="card" aria-label="Ausgewähltes Möbel" hidden>
+    <section id="part" class="card" aria-label="Ausgewählte Wand, Tür, Fenster oder Schräge" hidden></section>
+
+    <section id="card" class="card" aria-label="Ausgewähltes Möbel" hidden>
       <div class="card-head">
         <span class="symbol" id="card-symbol" aria-hidden="true"></span>
         <div class="card-title"><strong id="card-title"></strong><span id="card-name"></span></div>
-        <button type="button" id="card-close" aria-label="Auswahl aufheben">✕</button>
+        <button type="button" id="card-close" class="card-close" aria-label="Auswahl aufheben">✕</button>
       </div>
       <div id="card-text" role="status">
         <p id="card-reason"></p>

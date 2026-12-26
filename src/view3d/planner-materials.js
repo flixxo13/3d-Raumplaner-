@@ -1,8 +1,31 @@
-import { BackSide, Color, DoubleSide, MeshBasicMaterial, MeshStandardMaterial } from 'three';
+import { BackSide, CanvasTexture, Color, DoubleSide, MeshBasicMaterial, MeshStandardMaterial, SRGBColorSpace, SpriteMaterial } from 'three';
+import { WALL_NAMES } from '../data/room-form.js';
 import { ALBEDO } from '../data/showroom.js';
 import { plankTexture, weaveTexture, woodTexture } from './textures.js';
 
 /** @typedef {'floor' | 'wall' | 'ceiling' | 'oak' | 'white' | 'cream' | 'linen' | 'sage' | 'metal'} PlannerLook */
+
+/** @param {string} name */
+function letter(name) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const context = canvas.getContext('2d');
+  if (context) {
+    context.fillStyle = 'rgb(24 29 27 / 0.72)';
+    context.beginPath();
+    context.arc(64, 64, 60, 0, 2 * Math.PI);
+    context.fill();
+    context.fillStyle = '#f1f4f2';
+    context.font = '700 76px system-ui, sans-serif';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(name, 64, 69);
+  }
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+  return new SpriteMaterial({ map, toneMapped: false });
+}
 
 /** Dieselben Farben und Texturen wie im Musterzimmer, aber für einfaches, sofort berechnetes Licht. */
 export function createPlannerMaterials() {
@@ -26,6 +49,9 @@ export function createPlannerMaterials() {
   };
   return {
     looks,
+    letters: WALL_NAMES.map(letter),
+    doorMark: new MeshBasicMaterial({ color: 0x4f9fcb, toneMapped: false }),
+    windowMark: new MeshBasicMaterial({ color: 0xe2f4ff, toneMapped: false }),
     cut: new MeshBasicMaterial({ color: 0x8d9691 }),
     sky: new MeshBasicMaterial({ color: 0xcfe3f2 }),
     veil: new MeshBasicMaterial({ color: 0xf2c879, transparent: true, opacity: 0.2, depthWrite: false, side: BackSide }),

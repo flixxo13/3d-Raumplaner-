@@ -149,3 +149,63 @@ test('Schrank: Bett direkt davor gibt einen Hinweis und ändert das Urteil nicht
   assert.equal(blocked.title, 'Passt hier');
   assert.match(blocked.advice, /Direkt davor steht „Bett“, Türen gehen vielleicht nicht ganz auf/);
 });
+
+test('Tür ziehen: viele Schritte, ein Speichern, ein Rückgängig, Abstand gilt danach als geschätzt', () => {
+  const { planner, written } = start();
+  const before = planner.project;
+  planner.selectPart({ kind: 'opening', id: 'door1' });
+  for (let from = 20; from <= 150; from += 10) planner.dragOpening('door1', 2, from);
+  assert.equal(written.length, 0);
+  planner.endDrag();
+  assert.equal(written.length, 1);
+  assert.deepEqual(planner.room.openings.door1.from, { cm: 150, src: 'estimated' });
+  assert.equal(planner.room.openings.door1.width.src, 'measured');
+  assert.equal(validateProject(planner.project).error, null);
+  planner.undo();
+  assert.deepEqual(planner.project, before);
+  assert.deepEqual(planner.part, { kind: 'opening', id: 'door1' });
+});
+
+test('Tür antippen ohne Ziehen ändert nichts', () => {
+  const { planner, written } = start();
+  planner.dragOpening('door1', 2, 20.4);
+  planner.endDrag();
+  assert.equal(written.length, 0);
+  assert.equal(planner.canUndo, false);
+  assert.equal(planner.room.openings.door1.from.src, 'measured');
+});
+
+test('Einbauen, entfernen, zurückholen: Auswahl passt immer zum Stand', () => {
+  const { planner } = start();
+  planner.select(1);
+  assert.equal(planner.addOpening('window', 1, 200), true);
+  assert.equal(planner.selected, null);
+  assert.deepEqual(planner.part, { kind: 'opening', id: 'window2' });
+  assert.equal(validateProject(planner.project).error, null);
+  planner.undo();
+  assert.equal(planner.part, null);
+  assert.equal(planner.addSlope(1), true);
+  assert.deepEqual(planner.part, { kind: 'slope', index: 1 });
+  planner.removePart();
+  assert.equal(planner.room.slopes.length, 1);
+  planner.undo();
+  assert.equal(planner.room.slopes.length, 2);
+  planner.undo();
+  assert.deepEqual(planner.project, exampleProject());
+  planner.selectPart({ kind: 'wall', wall: 0, at: null });
+  planner.addItem(make('chair'));
+  assert.equal(planner.part, null);
+});
+
+test('Urteil folgt der verschobenen Tür', () => {
+  const { planner } = start();
+  const title = () => describePlace(...(({ result, other, front }) => [result, other, planner.project.items.wardrobe, front])(checkPlacement(planner.project, planner.placements, 1))).title;
+  planner.setPlacement(1, { x: 330 });
+  planner.updateItem('wardrobe', { ...planner.project.items.wardrobe, assembled: 'placed' });
+  planner.dragOpening('door1', 2, 300);
+  planner.endDrag();
+  assert.equal(title(), 'Passt hier');
+  planner.dragOpening('door1', 2, 40);
+  planner.endDrag();
+  assert.equal(title(), 'Passt nicht');
+});

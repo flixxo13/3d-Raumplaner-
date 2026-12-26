@@ -14,6 +14,7 @@ import { createAutoQuality } from './auto-quality.js';
 import { element, find } from './dom.js';
 import { button, showErrors, textField, valueOf } from './fields.js';
 import { fillItemForm, fillItemList } from './item-sheet.js';
+import { createPartCard, measuresOf } from './part-card.js';
 import { checkPlacement } from './planner-check.js';
 import { describePlace } from './planner-messages.js';
 import { fillRoomSheet } from './room-sheet.js';
@@ -31,6 +32,8 @@ const undo = find('#undo', HTMLButtonElement);
 const whole = find('#whole', HTMLButtonElement);
 const viewButton = find('#view', HTMLButtonElement);
 const card = find('#card', HTMLElement);
+const partCard = find('#part', HTMLElement);
+const measures = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('.measure')]);
 const position = find('#position', HTMLFormElement);
 const openPosition = find('#open-position', HTMLButtonElement);
 const sheet = find('#sheet', HTMLElement);
@@ -45,7 +48,7 @@ const TAP_PX = 9;
 /** @param {string} message */
 function fail(message) {
   status.textContent = message;
-  for (const node of [bar, card, undo, whole, hint]) node.hidden = true;
+  for (const node of [bar, card, partCard, undo, whole, viewButton, hint, ...measures]) node.hidden = true;
 }
 
 async function start() {
@@ -89,6 +92,20 @@ async function start() {
     }
     view.settle();
     view.draw();
+    placeMeasures();
+  }
+
+  /** Die Abstände stehen als Text über dem Bild und wandern mit Tür und Kamera. */
+  function placeMeasures() {
+    const shown = planner.room && sheet.hidden ? measuresOf(planner.room, planner.part) : [];
+    measures.forEach((label, i) => {
+      const { text, at } = shown[i] ?? { text: '' };
+      label.hidden = !text;
+      if (!text || !at) return;
+      const [x, y] = view.screenPoint(at);
+      label.textContent = text;
+      label.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+    });
   }
 
   // ---------- Speichern ----------
@@ -124,14 +141,26 @@ async function start() {
   /** @param {Project} project @param {string} id */
   const wayOf = (project, id) => describeWay(checkWay(project, id), project.items[id], project);
 
+  const parts = createPartCard(partCard, planner, showHint);
+  /** Möbel, die gerade nicht passen. Alle zu prüfen kostet Zeit, deshalb erst nach dem Loslassen. @type {{ project: Project | null, names: string[] }} */
+  let misfits = { project: null, names: [] };
+  function findMisfits() {
+    const { project, part, placements } = planner;
+    if (project && part && part.kind !== 'wall' && !planner.dragging && misfits.project !== project) {
+      const names = displayNames(project.items);
+      misfits = { project, names: placements.flatMap(({ itemId }, i) => (judge(project, i)?.message.tone === 'no-fit' ? [names[itemId]] : [])) };
+    }
+    return misfits.names;
+  }
+
   function refresh() {
-    const { project, room, placements, selected } = planner;
+    const { project, room, placements, selected, part } = planner;
     if (!project || !room || !sizeOf(room)) return;
     const judged = selected === null ? null : judge(project, selected);
     const erecting = judged?.result.erecting;
     const showArea = erecting && erecting.where !== 'here' && judged.result.verdict !== 'no_fit';
     view.show({
-      room, items: project.items, placements: placements.every(({ itemId }) => project.items[itemId].w) ? placements : [], selected,
+      room, items: project.items, placements: placements.every(({ itemId }) => project.items[itemId].w) ? placements : [], selected, part,
       tone: judged?.message.tone ?? 'none',
       erectAt: showArea ? erecting.area : null,
     });
@@ -150,12 +179,14 @@ async function start() {
       if (!position.hidden && !position.contains(document.activeElement)) fillPosition();
     }
     const busy = !sheet.hidden;
+    parts.refresh(findMisfits());
+    if (busy) partCard.hidden = true;
     card.hidden = busy || !judged;
-    bar.hidden = busy || Boolean(judged);
+    bar.hidden = busy || Boolean(judged) || Boolean(part);
     whole.hidden = busy || !view.cameraMoved;
     undo.hidden = busy || !planner.canUndo;
-    const toTop = view.viewpoint !== 'top';
-    viewButton.textContent = toTop ? 'Von oben' : 'Überblick';
+    viewButton.hidden = busy;
+    viewButton.textContent = view.viewpoint === 'top' ? 'In 3D' : 'In 2D';
   }
 
   // ---------- Fenster von unten ----------
@@ -180,9 +211,16 @@ async function start() {
   function openRoom() {
     // Im Beispiel beginnt hier das eigene Zimmer. Die Raumhöhe aus dem Umzugs-Check ist schon da.
     const room = planner.isExample ? ownRoom : planner.room;
-    openSheet(planner.isExample ? 'Eigenes Zimmer' : 'Raum', () => fillRoomSheet(sheetBody, room, (next) => {
+    openSheet(planner.isExample ? 'Eigenes Zimmer' : 'Raum', () => fillRoomSheet(sheetBody, room, (next, part) => {
+      const first = planner.isExample;
       planner.setRoom(next);
+      if (part) planner.selectPart(part);
       closeSheet();
+      if (first && !part) {
+        showHint('Tipp auf eine Wand für Tür, Fenster oder Schräge. Unter „Möbel“ kommen deine Möbel dazu.');
+        return;
+      }
+      if (part) return;
       const waiting = Object.keys(planner.project?.items ?? {}).length > 0 && planner.placements.length === 0;
       if (planner.placements.length === 0) showHint(waiting ? 'Unter „Möbel“ stellst du deine Möbel hinein.' : 'Unter „Möbel“ geht es weiter.');
     }));
@@ -323,9 +361,17 @@ async function start() {
   }
 
   // ---------- Finger auf dem Bild ----------
-  /** @type {{ id: number, x: number, y: number, moved: boolean, drag: { index: number, height: number, dx: number, dy: number } | null } | null} */
+  /**
+   * @typedef {{ index: number, height: number, dx: number, dy: number }} ItemDrag
+   * @typedef {{ id: string, z: number, offset: number }} OpeningDrag
+   */
+  /** @type {{ id: number, x: number, y: number, moved: boolean, drag: ItemDrag | OpeningDrag | null } | null} */
   let touch = null;
   let fingers = 0;
+
+  const selectedOpening = () => (planner.part?.kind === 'opening' ? planner.part.id : null);
+  /** @param {PointerEvent} event */
+  const pickAt = (event) => view.pick(event.clientX, event.clientY, selectedOpening());
 
   // Vor OrbitControls dran sein: Nur so lässt sich die Kamera rechtzeitig anhalten.
   canvas.addEventListener('pointerdown', (event) => {
@@ -335,11 +381,18 @@ async function start() {
       if (touch?.drag) event.stopImmediatePropagation();
       return;
     }
-    if (position.contains(document.activeElement)) /** @type {HTMLElement} */ (document.activeElement).blur();
-    const hit = view.pick(event.clientX, event.clientY);
+    if (position.contains(document.activeElement) || partCard.contains(document.activeElement)) /** @type {HTMLElement} */ (document.activeElement).blur();
+    const hit = pickAt(event);
     touch = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, drag: null };
-    // Nur ein ausgewähltes Möbel lässt sich ziehen, sonst verschiebt man beim Umschauen versehentlich etwas.
-    if (hit && hit.index === planner.selected) {
+    // Nur Ausgewähltes lässt sich ziehen, sonst verschiebt man beim Umschauen versehentlich etwas.
+    if (hit?.kind === 'part' && hit.part.kind === 'opening' && hit.part.id === selectedOpening()) {
+      const opening = planner.room?.openings[hit.part.id];
+      const point = opening && view.wallPoint(event.clientX, event.clientY, opening.wall, hit.z);
+      if (!opening || point?.wall !== opening.wall) return;
+      touch.drag = { id: hit.part.id, z: hit.z, offset: opening.from.cm - point.s };
+      canvas.setPointerCapture(event.pointerId);
+      event.stopImmediatePropagation();
+    } else if (hit?.kind === 'item' && hit.index === planner.selected) {
       const { x, y } = planner.placements[hit.index];
       touch.drag = { index: hit.index, height: hit.point[2], dx: x - hit.point[0], dy: y - hit.point[1] };
       canvas.setPointerCapture(event.pointerId);
@@ -357,6 +410,13 @@ async function start() {
     event.stopImmediatePropagation();
     if (!touch.moved) return;
     hint.hidden = true;
+    if ('id' in touch.drag) {
+      const { id, z, offset } = touch.drag;
+      const wall = planner.room?.openings[id].wall;
+      const to = wall === undefined ? null : view.wallPoint(event.clientX, event.clientY, wall, z);
+      if (to) planner.dragOpening(id, to.wall, to.s + offset);
+      return;
+    }
     const point = view.planPoint(event.clientX, event.clientY, touch.drag.height);
     if (point) planner.dragTo(touch.drag.index, point[0] + touch.drag.dx, point[1] + touch.drag.dy);
   }, { capture: true });
@@ -369,9 +429,10 @@ async function start() {
     touch = null;
     if (drag) planner.endDrag();
     else if (!moved && event.type === 'pointerup') {
-      const hit = view.pick(event.clientX, event.clientY);
+      const hit = pickAt(event);
       showPosition(false);
-      planner.select(hit ? hit.index : null);
+      if (hit?.kind === 'part') planner.selectPart(hit.part);
+      else planner.select(hit ? hit.index : null);
       if (hit) hint.hidden = true;
     }
   }
@@ -429,7 +490,7 @@ async function start() {
         button('Eigenes Zimmer eingeben', openRoom, 'primary'),
         button('Beispiel ausprobieren', () => {
           closeSheet();
-          showHint('Beispielzimmer: Tipp den Schrank an und zieh ihn. Unter „Raum“ gibst du dein eigenes ein.');
+          showHint('Beispielzimmer: Tipp den Schrank an und zieh ihn. Oder tipp auf eine Wand, vorn auf ihren Buchstaben.');
         }));
     }, { closable: false });
   }

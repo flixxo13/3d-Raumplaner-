@@ -6,6 +6,18 @@ Seite `raum.html`. Ein rechteckiges Zimmer mit Dachschrägen, Türen und Fenster
 
 Möbel antippen, dann ziehen. Nur ein ausgewähltes Möbel lässt sich ziehen, sonst verschiebt man beim Umschauen versehentlich etwas. Daneben dreht ein Finger die Ansicht, zwei Finger zoomen und verschieben. Beim Ziehen rastet ein Möbel an Wänden und Nachbarn ein. „Abstand“ nimmt dieselbe Stelle als Zahl. Jeder Schritt lässt sich zurücknehmen. „Ganzer Raum“ erscheint, sobald die Ansicht bewegt wurde. Gleiche Namen bekommen in der Anzeige eine Nummer.
 
+### Türen, Fenster und Schrägen
+
+- Wand antippen, dann „+ Tür“, „+ Fenster“ oder „+ Schräge“. Vordere Wände sind in 3D ausgeblendet, dort gilt ihr Buchstabe. Im kleinen Grundriss unter „Raum“ geht es genauso.
+- „In 2D“ und „In 3D“ zeigen dasselbe Zimmer und lassen sich gleich bedienen. Von oben markieren Streifen auf der Wand Türen (blau) und Fenster (hell).
+- Eine ausgewählte Tür oder ein ausgewähltes Fenster lässt sich an der Wand entlangziehen, auch um die Ecke. Die Abstände zu beiden Ecken stehen am Bild. Gezogen wird nur an Stellen, an denen die Öffnung passt.
+- Genaue Maße stehen in der Karte darunter. Ist eine Zahl unmöglich, sagt die Karte warum, und der Raum bleibt unverändert.
+- Neue Teile haben übliche Größen und gelten als geschätzt. Nach dem Ziehen gilt nur der Abstand als geschätzt, die übrigen Maße behalten ihre Herkunft.
+- Schrägen werden nur über Zahlen geändert, weil Kniestock und Neigung gemessene Werte sind.
+- Je Ziehen gibt es ein „Rückgängig“ und ein Speichern.
+
+Regeln: `src/core/fixture.js` (wo passt es) und `src/core/wall-pick.js` (was liegt unter dem Finger).
+
 Das Beispielzimmer wird nie gespeichert.
 
 ## Was geprüft wird
@@ -36,7 +48,7 @@ Regeln: `src/core/transport.js`. Eigenes Urteil neben dem am Stellplatz, damit e
 
 ## Annahmen
 
-60 cm vor einer Tür nach außen. Fensterflügel reichen um die halbe Fensterbreite ins Zimmer. Einen stehenden Schrank zu drehen zählt bei der Suche wie 100 cm Schieben. Einrasten ab 7 cm. Türen und Schubladen brauchen 50 cm. Ein Kopfteil ist höchstens 12 cm tief, eine Rückenlehne 35 cm. Ab wann ein Maß als ungewöhnlich gilt, steht in `KINDS` in `src/data/item-form.js`.
+Neue Tür 86 × 200 cm, neues Fenster 120 × 120 cm ab 90 cm Höhe, ohne Platz kleiner. Neue Schräge mit 100 cm Kniestock und 45°, höher, wenn sonst eine Tür oder ein Fenster nicht darunter passt. 60 cm vor einer Tür nach außen. Fensterflügel reichen um die halbe Fensterbreite ins Zimmer. Einen stehenden Schrank zu drehen zählt bei der Suche wie 100 cm Schieben. Einrasten ab 7 cm. Türen und Schubladen brauchen 50 cm. Ein Kopfteil ist höchstens 12 cm tief, eine Rückenlehne 35 cm. Ab wann ein Maß als ungewöhnlich gilt, steht in `KINDS` in `src/data/item-form.js`.
 
 ## Licht
 

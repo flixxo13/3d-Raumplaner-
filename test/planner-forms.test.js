@@ -3,17 +3,20 @@ import assert from 'node:assert/strict';
 import { exampleProject } from '../src/data/example.js';
 import { validateProject } from '../src/data/file.js';
 import { KINDS, displayNames, readItem, startValues, toItemValues, unusualSize } from '../src/data/item-form.js';
-import { readRoom, toRoomValues } from '../src/data/room-form.js';
+import { readOpening, readRoom, readSlope, toOpeningValues, toRoomValues, toSlopeValues } from '../src/data/room-form.js';
 
-const values = () => ({
-  width: '400', length: '350,5', sizeSrc: 'measured', height: '250', heightSrc: 'estimated',
-  slopes: [{ wall: '3', knee: '100', angle: '45°', src: 'measured' }],
-  openings: [
-    { id: 'door1', type: 'door', wall: '1', from: '10', width: '86', height: '200', sill: '', hinge: 'end', opens: 'in', src: 'measured' },
-    { id: 'window1', type: 'window', wall: '1', from: '150', width: '120', height: '120', sill: '0', hinge: '', opens: '', src: 'estimated' },
-  ],
-});
+const values = () => ({ width: '400', length: '350,5', sizeSrc: 'measured', height: '250', heightSrc: 'estimated' });
 const wrap = (room) => ({ schemaVersion: 4, rooms: { r1: room }, items: {}, layouts: {} });
+const cm = (value, src = 'measured') => ({ cm: value, src });
+/** Schräge an D, dazu Tür und Fenster an B. */
+const built = () => ({
+  outline: [[0, 0], [400, 0], [400, 350.5], [0, 350.5]], outlineSrc: 'measured', height: cm(250, 'estimated'),
+  slopes: [{ wall: 3, knee: cm(100), angle: { deg: 45, src: 'measured' } }],
+  openings: {
+    door1: { type: 'door', wall: 1, from: cm(10), width: cm(86), height: cm(200), hinge: 'end', opens: 'in' },
+    window1: { type: 'window', wall: 1, from: cm(150, 'estimated'), width: cm(120, 'estimated'), height: cm(120, 'estimated'), sill: cm(0, 'estimated') },
+  },
+});
 
 test('Zimmer: Eingabe ergibt einen gültigen Raum und kommt unverändert zurück', () => {
   const { room, errors } = readRoom(values(), null);
@@ -23,36 +26,81 @@ test('Zimmer: Eingabe ergibt einen gültigen Raum und kommt unverändert zurück
   assert.deepEqual(room.outline[2], [400, 350.5]);
 });
 
-test('Zimmer: Himmelsrichtung bleibt erhalten, obwohl das Formular sie nicht zeigt', () => {
-  const { room } = readRoom(values(), { height: { cm: 1, src: 'measured' }, slopes: [], openings: {}, northDeg: 12 });
-  assert.equal(room.northDeg, 12);
+test('Zimmer: Türen, Fenster, Schrägen und Himmelsrichtung bleiben beim Ändern der Wandmaße erhalten', () => {
+  const base = { ...built(), northDeg: 12 };
+  const { room } = readRoom({ ...values(), width: '420' }, base);
+  assert.deepEqual(room, { ...base, outline: [[0, 0], [420, 0], [420, 350.5], [0, 350.5]] });
 });
 
 const wrong = {
-  width: (v) => { v.width = ''; },
-  length: (v) => { v.length = '3,5'; },
-  sizeSrc: (v) => { v.sizeSrc = ''; },
-  height: (v) => { v.height = '-250'; },
-  'slopes.0.wall': (v) => { v.slopes[0].wall = ''; },
-  'slopes.0.knee': (v) => { v.slopes[0].knee = '250'; },
-  'slopes.0.angle': (v) => { v.slopes[0].angle = '95'; },
-  'slopes.1.wall': (v) => { v.slopes.push({ ...v.slopes[0] }); },
-  'openings.0.hinge': (v) => { v.openings[0].hinge = ''; },
-  'openings.0.from': (v) => { v.openings[0].from = '300'; },
-  'openings.0.src': (v) => { v.openings[0].src = ''; },
-  'openings.1.from': (v) => { v.openings[1].from = '50'; },
-  'openings.1.height': (v) => { v.openings[1].height = '260'; },
+  width: { width: '' }, length: { length: '3,5' }, sizeSrc: { sizeSrc: '' }, height: { height: '-250' }, heightSrc: { heightSrc: '' },
 };
 for (const [key, change] of Object.entries(wrong)) {
   test(`Zimmer: Fehler bei ${key} → Meldung am Feld, kein Raum`, () => {
-    const input = values();
-    change(input);
-    const { room, errors } = readRoom(input, null);
+    const { room, errors } = readRoom({ ...values(), ...change }, null);
     assert.equal(room, null);
     assert.deepEqual(Object.keys(errors), [key]);
     assert.ok(errors[key].length > 10);
   });
 }
+
+test('Zimmer: zu klein für Tür, Fenster oder Kniestock → Meldung am passenden Maß, kein Raum', () => {
+  const small = (change) => readRoom({ ...values(), ...change }, built());
+  assert.match(small({ length: '260' }).errors.length, /Fenster ragt über das Ende von Wand B hinaus. Ändere zuerst das Fenster/);
+  assert.match(small({ height: '190' }).errors.height, /Tür ist hier höher als Wand B/);
+  const flat = { ...built(), openings: {}, slopes: [{ wall: 3, knee: cm(200), angle: { deg: 45, src: 'measured' } }] };
+  assert.match(readRoom({ ...values(), height: '200' }, flat).errors.height, /Kniestock/);
+});
+
+test('Tür, Fenster, Schräge: unverändert zurück, auch mit gemischter Herkunft und Maßen außerhalb der üblichen Grenzen', () => {
+  const room = built();
+  room.openings.door1.from.src = 'estimated';
+  room.openings.window1.width.cm = 15;
+  for (const id of ['door1', 'window1']) assert.deepEqual(readOpening(toOpeningValues(room.openings[id]), room, id), { opening: room.openings[id], errors: {} });
+  assert.equal(toOpeningValues(room.openings.door1).src, '');
+  room.openings = {};
+  room.slopes[0].angle = { deg: 3, src: 'spec' };
+  assert.deepEqual(readSlope(toSlopeValues(room.slopes[0]), room, 0), { slope: room.slopes[0], errors: {} });
+});
+
+test('Tür: neue Zahl behält die Herkunft, gewählte Herkunft gilt für alle Maße', () => {
+  const room = built();
+  room.openings.door1.from.src = 'estimated';
+  const shown = toOpeningValues(room.openings.door1);
+  const moved = readOpening({ ...shown, from: '12,5' }, room, 'door1').opening;
+  assert.deepEqual([moved.from, moved.width], [cm(12.5, 'estimated'), cm(86)]);
+  const measured = readOpening({ ...shown, src: 'measured' }, room, 'door1').opening;
+  assert.deepEqual([measured.from.src, measured.width.src, measured.height.src], ['measured', 'measured', 'measured']);
+  assert.equal(measured.hinge, 'end');
+});
+
+const wrongParts = {
+  'Abstand leer': ['door1', { from: '' }, 'from'],
+  'Tür über das Ende': ['door1', { from: '300' }, 'from'],
+  'Fenster in der Tür': ['window1', { from: '50' }, 'from'],
+  'Fenster höher als die Wand': ['window1', { height: '260' }, 'height'],
+  'Türbreite sinnlos': ['door1', { width: '8,6' }, 'width'],
+  'Fenster ab Boden negativ': ['window1', { sill: '-5' }, 'sill'],
+};
+for (const [name, [id, change, key]] of Object.entries(wrongParts)) {
+  test(`${name} → Meldung bei ${key}, nichts wird übernommen`, () => {
+    const room = built();
+    const { opening, errors } = readOpening({ ...toOpeningValues(room.openings[id]), ...change }, room, id);
+    assert.equal(opening, null);
+    assert.deepEqual(Object.keys(errors), [key]);
+    assert.ok(errors[key].length > 10);
+  });
+}
+
+test('Schräge: Kniestock, Neigung und Fenster darunter werden geprüft', () => {
+  const room = built();
+  const read = (change, base = room) => readSlope({ ...toSlopeValues(base.slopes[0]), ...change }, base, 0);
+  assert.deepEqual(Object.keys(read({ knee: '250' }).errors), ['knee']);
+  assert.deepEqual(Object.keys(read({ angle: '95' }).errors), ['angle']);
+  assert.equal(read({ knee: '80', angle: '50°' }).slope.angle.deg, 50);
+  const under = { ...room, openings: { window1: { ...room.openings.window1, wall: 3, height: cm(90) } } };
+  assert.match(read({ knee: '80' }, under).errors.knee, /Fenster ist hier höher als Wand D/);
+});
 
 test('Möbel: typische Startwerte sind gültig und gelten als geschätzt', () => {
   for (const kind of Object.keys(KINDS)) {

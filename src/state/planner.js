@@ -1,5 +1,6 @@
+import { nearestFrom, newOpening, newSlope } from '../core/fixture.js';
 import { boxOf, freeSpot, snapInto } from '../core/move.js';
-import { sizeOf } from '../core/room.js';
+import { sizeOf, wallFrame } from '../core/room.js';
 import { SCHEMA_VERSION } from '../data/contract.js';
 import { sameContent } from '../data/file.js';
 
@@ -8,6 +9,9 @@ import { sameContent } from '../data/file.js';
  * @typedef {import('../data/contract.js').Room} Room
  * @typedef {import('../data/contract.js').Item} Item
  * @typedef {import('../data/contract.js').Placement} Placement
+ * @typedef {import('../core/room.js').Opening} Opening
+ * @typedef {import('../core/room.js').Slope} Slope
+ * @typedef {import('../core/wall-pick.js').Part} Part
  */
 
 const HISTORY = 50;
@@ -36,6 +40,8 @@ export function createPlanner(write, onChange) {
   let history = [];
   /** Nummer der ausgewählten Aufstellung. @type {number | null} */
   let selected = null;
+  /** Ausgewählte Wand, Tür, Schräge oder ausgewähltes Fenster. Nie zugleich mit einem Möbel. @type {Part | null} */
+  let part = null;
   /** Im Beispielzimmer wird nichts gespeichert. Der eigene Stand wartet hier, bis ein eigenes Zimmer entsteht. */
   let example = false;
   /** @type {Project | null} */
@@ -85,10 +91,24 @@ export function createPlanner(write, onChange) {
   const moved = (index, change) =>
     withPlacements(current().placements.map((placement, i) => (i === index ? { ...placement, ...change } : placement)));
 
+  /** Ändert das gezeigte Zimmer, auch im Beispiel. @param {Partial<Room>} change @returns {Project} */
+  function withRoom(change) {
+    const { project: now, roomId, room } = current();
+    return { ...now, rooms: { ...now.rooms, [roomId]: { ...room, ...change } } };
+  }
+
+  /** Nach „Rückgängig“ kann es das Ausgewählte nicht mehr geben. */
+  function dropLostSelection() {
+    const { room, placements } = current();
+    if (selected !== null && selected >= placements.length) selected = null;
+    if ((part?.kind === 'opening' && !room.openings[part.id]) || (part?.kind === 'slope' && !room.slopes[part.index])) part = null;
+  }
+
   return {
     get project() { return project; },
     get isExample() { return example; },
     get selected() { return selected; },
+    get part() { return part; },
     get dragging() { return beforeDrag !== null; },
     get canUndo() { return history.length > 0; },
     get room() { return project ? current().room : null; },
@@ -99,7 +119,7 @@ export function createPlanner(write, onChange) {
       project = stored;
       example = false;
       history = [];
-      selected = null;
+      selected = part = null;
       beforeDrag = null;
       onChange();
     },
@@ -115,6 +135,14 @@ export function createPlanner(write, onChange) {
     /** @param {number | null} index */
     select(index) {
       selected = index;
+      part = null;
+      onChange();
+    },
+
+    /** @param {Part} next */
+    selectPart(next) {
+      part = next;
+      selected = null;
       onChange();
     },
 
@@ -122,7 +150,7 @@ export function createPlanner(write, onChange) {
       if (history.length === 0) return;
       project = /** @type {Project} */ (history.at(-1));
       history = history.slice(0, -1);
-      if (selected !== null && selected >= current().placements.length) selected = null;
+      dropLostSelection();
       if (!example) write(project);
       onChange();
     },
@@ -133,7 +161,7 @@ export function createPlanner(write, onChange) {
         example = false;
         project = own;
         history = [];
-        selected = null;
+        selected = part = null;
       }
       if (!project) {
         commit({ schemaVersion: SCHEMA_VERSION, rooms: { r1: room }, items: {}, layouts: { l1: { roomId: 'r1', placements: [] } } });
@@ -141,6 +169,61 @@ export function createPlanner(write, onChange) {
       }
       const { roomId } = current();
       commit({ ...project, rooms: { ...project.rooms, [roomId]: room } });
+    },
+
+    /** Baut eine Tür oder ein Fenster ein, möglichst an der gewünschten Stelle. @param {Opening['type']} type @param {number} wall @param {number | null} at @returns {boolean} Gab es Platz? */
+    addOpening(type, wall, at) {
+      const { room } = current();
+      const size = sizeOf(room);
+      const opening = size && newOpening(room, type, wall, at ?? wallFrame(size, wall).length / 2);
+      if (!opening) return false;
+      const id = freeId(type, room.openings);
+      part = { kind: 'opening', id };
+      selected = null;
+      commit(withRoom({ openings: { ...room.openings, [id]: opening } }));
+      return true;
+    },
+
+    /** @param {number} wall @returns {boolean} Passen alle Türen und Fenster darunter? */
+    addSlope(wall) {
+      const { room } = current();
+      const slope = newSlope(room, wall);
+      if (!slope) return false;
+      part = { kind: 'slope', index: room.slopes.length };
+      selected = null;
+      commit(withRoom({ slopes: [...room.slopes, slope] }));
+      return true;
+    },
+
+    /** Geprüfte Werte aus der Zahleneingabe. @param {string} id @param {Opening} opening */
+    updateOpening(id, opening) { commit(withRoom({ openings: { ...current().room.openings, [id]: opening } })); },
+
+    /** @param {number} index @param {Slope} slope */
+    updateSlope(index, slope) { commit(withRoom({ slopes: current().room.slopes.map((old, i) => (i === index ? slope : old)) })); },
+
+    /** Entfernt die ausgewählte Tür, Schräge oder das ausgewählte Fenster. */
+    removePart() {
+      const { room } = current();
+      const gone = part;
+      part = null;
+      if (gone?.kind === 'opening') {
+        const { [gone.id]: _, ...openings } = room.openings;
+        commit(withRoom({ openings }));
+      } else if (gone?.kind === 'slope') commit(withRoom({ slopes: room.slopes.filter((_, i) => i !== gone.index) }));
+    },
+
+    /**
+     * Zieht eine Tür oder ein Fenster an die nächste passende Stelle. Von Hand geschoben heißt: Der Abstand ist geschätzt.
+     * @param {string} id @param {number} wall @param {number} wanted Abstand vom Anfang der Wand
+     */
+    dragOpening(id, wall, wanted) {
+      const { project: now, room } = current();
+      const opening = room.openings[id];
+      const from = nearestFrom(room, opening, wall, wanted, id);
+      if (from === null || (from === opening.from.cm && wall === opening.wall)) return;
+      beforeDrag ??= now;
+      project = withRoom({ openings: { ...room.openings, [id]: { ...opening, wall, from: { cm: from, src: 'estimated' } } } });
+      onChange();
     },
 
     /** Freie Maße der Türen auf dem Weg ins Zimmer. @param {import('../core/transport.js').Doors} doors */
@@ -160,6 +243,7 @@ export function createPlanner(write, onChange) {
       const { project: now, placements } = current();
       const id = freeId('i', now.items);
       selected = placements.length;
+      part = null;
       commit(placed({ ...now, items: { ...now.items, [id]: item } }, id));
     },
 
@@ -167,6 +251,7 @@ export function createPlanner(write, onChange) {
     placeItem(itemId) {
       const { project: now, placements } = current();
       selected = placements.length;
+      part = null;
       commit(placed(now, itemId));
     },
 

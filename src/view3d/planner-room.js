@@ -1,8 +1,8 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, ExtrudeGeometry, Group, LineBasicMaterial, LineSegments,
-  Matrix4, Mesh, Path, PlaneGeometry, SRGBColorSpace, Shape, Sprite, SpriteMaterial, Vector3,
+  BoxGeometry, BufferAttribute, BufferGeometry, CircleGeometry, ExtrudeGeometry, Group, LineBasicMaterial, LineSegments,
+  Matrix4, Mesh, Path, PlaneGeometry, Shape, Sprite, Vector3,
 } from 'three';
-import { bottomOf, ceilingFaces, nominalPlanes, planeAt, wallFrame, wallTop } from '../core/room.js';
+import { bottomOf, ceilingFaces, lowestAt, nominalPlanes, planeAt, wallFrame, wallTop } from '../core/room.js';
 import { WALL_NAMES } from '../data/room-form.js';
 import { toScene } from './units.js';
 
@@ -13,7 +13,9 @@ import { toScene } from './units.js';
  * @typedef {import('./planner-materials.js').PlannerMaterials} Materials
  */
 
-const WALL_CM = 14;
+export const WALL_CM = 14;
+/** So weit vor der Wand liegt ihr Buchstabe am Boden. */
+const LETTER_CM = WALL_CM + 24;
 /** Nur fürs Zeichnen: Ein Loch darf den Rand der Wand nicht berühren, sonst zerfällt die Fläche. */
 const EDGE_CM = 0.4;
 
@@ -61,34 +63,13 @@ function wallGeometry(top, length, openings) {
   return new ExtrudeGeometry(shape, { depth: WALL_CM / 100, bevelEnabled: false }).translate(0, 0, -WALL_CM / 100);
 }
 
-/** @param {string} name */
-function label(name) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const context = canvas.getContext('2d');
-  if (context) {
-    context.fillStyle = 'rgb(24 29 27 / 0.72)';
-    context.beginPath();
-    context.arc(64, 64, 60, 0, 2 * Math.PI);
-    context.fill();
-    context.fillStyle = '#f1f4f2';
-    context.font = '700 76px system-ui, sans-serif';
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    context.fillText(name, 64, 69);
-  }
-  const map = new CanvasTexture(canvas);
-  map.colorSpace = SRGBColorSpace;
-  const sprite = new Sprite(new SpriteMaterial({ map, toneMapped: false }));
-  sprite.scale.setScalar(0.3);
-  return sprite;
-}
-
 /** @param {Room} room @param {Size} size @param {Materials} materials */
 export function createPlannerRoom(room, size, materials) {
   const { looks, cut, sky, swing } = materials;
   const root = new Group();
+  // Von oben verdeckt die Wand ihre Türen und Fenster. Dort zeigen farbige Streifen wie im Grundriss, wo sie sind.
+  const marks = new Group();
+  root.add(marks);
   const planes = nominalPlanes(room, size);
   const { w, l } = size;
   const openings = Object.values(room.openings);
@@ -108,7 +89,7 @@ export function createPlannerRoom(room, size, materials) {
   add(root, floor, looks.floor);
   add(root, new BoxGeometry((w + 2 * WALL_CM) / 100, 0.14, (l + 2 * WALL_CM) / 100).translate(w / 200, -0.075, l / 200), cut);
 
-  const walls = WALL_NAMES.map((name, wall) => {
+  const walls = WALL_NAMES.map((_, wall) => {
     const { start, along, inward, length } = wallFrame(size, wall);
     const group = new Group();
     // Örtlich: x längs der Wand, y hoch, z ins Zimmer.
@@ -134,6 +115,10 @@ export function createPlannerRoom(room, size, materials) {
       const [x0, x1] = [opening.from.cm, opening.from.cm + opening.width.cm];
       const z0 = bottomOf(opening);
       const z1 = z0 + opening.height.cm;
+      const above = Math.max(...[x0, x1].map((s) => lowestAt(planes, start[0] + along[0] * s, start[1] + along[1] * s)));
+      const strip = new Mesh(boxIn([x0, above, -WALL_CM], [x1, above + 2, 0]), opening.type === 'door' ? materials.doorMark : materials.windowMark);
+      strip.applyMatrix4(group.matrix);
+      marks.add(strip);
       if (opening.type === 'door') {
         add(group, boxIn([x0, 0.5, -6], [x1, z1, -2]), looks.white);
         for (const bar of [[[x0 - 5, 0, 0], [x0, z1 + 5, 1.4]], [[x1, 0, 0], [x1 + 5, z1 + 5, 1.4]], [[x0, z1, 0], [x1, z1 + 5, 1.4]]]) {
@@ -143,15 +128,15 @@ export function createPlannerRoom(room, size, materials) {
         const inner = opening.hinge === 'start' ? grip - 11 : grip + 11;
         add(group, boxIn([Math.min(grip, inner), 104, 1.5], [Math.max(grip, inner), 106, 3]), looks.metal);
         add(group, boxIn([grip - 1, 104, -2], [grip + 1, 106, 3]), looks.metal);
-        if (opening.opens === 'in') {
-          // Viertelkreis am Boden: Hier schwenkt die Tür. Er bleibt sichtbar, auch wenn die Wand ausgeblendet ist.
-          const arc = new CircleGeometry(opening.width.cm / 100, 32, opening.hinge === 'start' ? 0 : Math.PI / 2, Math.PI / 2)
-            .rotateX(Math.PI / 2).translate((opening.hinge === 'start' ? x0 : x1) / 100, 0.006, 0);
-          const zone = new Mesh(arc, swing);
-          zone.applyMatrix4(group.matrix);
-          zone.renderOrder = 2;
-          root.add(zone);
-        }
+        // Viertelkreis am Boden: Hier schwenkt die Tür. Er bleibt sichtbar, auch wenn die Wand ausgeblendet ist.
+        const inside = opening.opens === 'in';
+        const quarter = opening.hinge === 'start' ? (inside ? 0 : -Math.PI / 2) : (inside ? Math.PI / 2 : Math.PI);
+        const arc = new CircleGeometry(opening.width.cm / 100, 32, quarter, Math.PI / 2)
+          .rotateX(Math.PI / 2).translate((opening.hinge === 'start' ? x0 : x1) / 100, 0.006, inside ? 0 : -WALL_CM / 100);
+        const zone = new Mesh(arc, swing);
+        zone.applyMatrix4(group.matrix);
+        zone.renderOrder = 2;
+        root.add(zone);
       } else {
         add(group, boxIn([x0, z0, -WALL_CM + 1], [x1, z1, -WALL_CM + 1.5]), sky);
         const middle = (x0 + x1) / 2;
@@ -164,14 +149,14 @@ export function createPlannerRoom(room, size, materials) {
       }
     }
 
-    const mark = label(name);
-    mark.scale.setScalar(Math.max(0.3, Math.max(w, l) * 0.0006)); // In großen Räumen steht die Kamera weiter weg.
+    const mark = new Sprite(materials.letters[wall]);
+    mark.scale.setScalar(Math.max(0.42, Math.max(w, l) * 0.00085)); // In großen Räumen steht die Kamera weiter weg.
     mark.position.set(...toScene([
-      start[0] + (along[0] * length) / 2 - inward[0] * (WALL_CM + 24), start[1] + (along[1] * length) / 2 - inward[1] * (WALL_CM + 24), 0,
+      start[0] + (along[0] * length) / 2 - inward[0] * LETTER_CM, start[1] + (along[1] * length) / 2 - inward[1] * LETTER_CM, 0,
     ]));
     root.add(mark);
     const inside = new Vector3(...toScene([inward[0], inward[1], 0])).normalize();
-    return { group, inside, origin: new Vector3(sx, sy, sz) };
+    return { group, inside, origin: new Vector3(sx, sy, sz), letter: mark.position };
   });
 
   // Decke und Schrägen zeigen nur nach unten. Von oben schaut man dadurch hindurch.
@@ -201,18 +186,19 @@ export function createPlannerRoom(room, size, materials) {
 
   return {
     root,
-    /** Blendet Wände aus, die zwischen Kamera und Zimmer stehen. @param {Vector3} camera */
-    cutAway(camera) {
+    /** Blendet Wände aus, die zwischen Kamera und Zimmer stehen. @param {Vector3} camera @param {boolean} fromAbove */
+    cutAway(camera, fromAbove) {
       for (const { group, inside, origin } of walls) group.visible = camera.clone().sub(origin).dot(inside) > 0;
+      marks.visible = fromAbove;
     },
+    /** Welche Wände sind gerade ausgeblendet? */
+    get hidden() { return walls.map(({ group }) => !group.visible); },
+    /** Mitte der Wandbuchstaben. */
+    letters: walls.map(({ letter }) => letter),
     dispose() {
       lineMaterial.dispose();
       root.traverse((node) => {
         if (node instanceof Mesh || node instanceof LineSegments) node.geometry.dispose();
-        if (node instanceof Sprite) {
-          node.material.map?.dispose();
-          node.material.dispose();
-        }
       });
     },
   };
