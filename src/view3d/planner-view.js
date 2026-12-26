@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { isOnCorner } from '../core/corner.js';
-import { exposureFor, resolveLight } from '../core/daylight.js';
+import { planningExposure, reflectionStrength, resolveLight } from '../core/daylight.js';
 import { northOf } from '../core/facing.js';
 import { bottomOf, ceilingFaces, cutBox, faceEdges, innerPoint, innerWalls, nominalPlanes, planeAt, sizeOf, wallFrame, wallTop, wallsOf } from '../core/room.js';
 import { ROOM_BLIND_TRANSMISSION } from '../core/room-light.js';
@@ -94,6 +94,10 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
   let pieces = [];
   /** Wofür das Licht zuletzt bestellt wurde. @type {{ room: Room, items: Project['items'], placements: readonly Placement[], moving: boolean } | null} */
   let lightFor = null;
+  /** Himmelslicht des gezeigten Stands. */
+  let sky = 1;
+  /** Ist etwas ausgewählt? Beim bloßen Anschauen stören die Hilfslinien der Schräge. */
+  let planning = false;
   /** @type {LightState} */
   let lightState = { minutes: 15 * 60, blind: 0, lampOn: false };
 
@@ -128,12 +132,12 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
   }
 
   /** @param {ReturnType<typeof lookOf>} look */
-  function applyLook({ light, direction, lampOn, blind, onWindows }) {
+  function applyLook({ light, direction, lampOn, onWindows }) {
     sun.color.setRGB(...light.sun);
     // Scheint die Sonne in kein Fenster, bleibt das Licht für stabile Shader an, aber ohne Stärke.
     sun.intensity = onWindows.some((share) => share > 0) ? 0.8 : 0;
     sun.position.copy(sun.target.position).addScaledVector(new Vector3(...toScene(direction)).normalize(), radius + 0.5);
-    scene.environmentIntensity = onWindows.length === 0 ? 0.08 : 0.55 * light.sky[1] * (1 - 0.95 * blind);
+    sky = light.sky[1];
     materials.shade.emissiveIntensity = lampOn ? 0.3 : 0;
     // Durch den Stoff scheint etwas Tageslicht, mit einem Hauch seiner Farbe.
     const onCloth = onWindows.reduce((sum, share) => sum + share, 0) / Math.max(1, onWindows.length);
@@ -279,7 +283,7 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
     model.setBlind(lightState.blind);
     model.litGeometries.forEach((geometry) => lightMap.place(geometry));
     scene.add(model.root);
-    model.cutAway(camera.position, isFromAbove());
+    model.cutAway(camera.position, isFromAbove(), planning);
     extent = new Vector3(...toScene([size.w, size.l, room.height.cm]));
     // Beim Ziehen einer Tür entsteht das Zimmer oft neu. Licht und Kamera hängen nur an seiner Größe.
     if (before?.equals(extent)) return false;
@@ -377,6 +381,7 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
         shownRoom = room;
         if (resized) resetCamera();
       }
+      planning = selected !== null || part !== null;
       showPart(room, part);
       const keys = furnitureKeys(placements);
       const next = placements.map(({ itemId }, i) => {
@@ -534,8 +539,9 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
         lightMap.advance(performance.now());
         onChange();
       }
-      renderer.toneMappingExposure = exposureFor(lightMap.mean);
-      model?.cutAway(camera.position, isFromAbove());
+      renderer.toneMappingExposure = planningExposure(lightMap.mean, sky);
+      scene.environmentIntensity = reflectionStrength(lightMap.mean, sky);
+      model?.cutAway(camera.position, isFromAbove(), planning);
       renderer.render(scene, camera);
     },
     /** Nach einem Verlust der Grafikkarte. */

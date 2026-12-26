@@ -13,6 +13,7 @@ Möbel antippen, dann ziehen. Nur ein ausgewähltes Möbel lässt sich ziehen, s
 - Eine ausgewählte Tür, ein Fenster oder ein Heizkörper lässt sich an der Wand entlangziehen, auch um die Ecke. Die Abstände zu beiden Ecken stehen am Bild. Gezogen wird nur an Stellen, an denen die Öffnung passt.
 - Genaue Maße stehen in der Karte darunter. Ist eine Zahl unmöglich, sagt die Karte warum, und der Raum bleibt unverändert.
 - Neue Teile haben übliche Größen und gelten als geschätzt. Nach dem Ziehen gilt nur der Abstand als geschätzt, die übrigen Maße behalten ihre Herkunft.
+- Die gelben Linien der Schräge sind nur von oben zu sehen oder solange etwas ausgewählt ist.
 - Schrägen werden nur über Zahlen geändert, weil Kniestock und Neigung gemessene Werte sind.
 - Je Ziehen gibt es ein „Rückgängig“ und ein Speichern.
 
@@ -71,6 +72,7 @@ Unten auf „Licht“ tippen: Uhrzeit, Rollo, Lampe und wohin das erste Fenster 
 | Sonne | wie im Musterzimmer: 21. April, Mitte Deutschlands, immer klar. Scharfer Schatten der Grafikkarte |
 | Himmel, Lampe, Rückwürfe | `src/core/room-light.js`, dasselbe Verfahren wie im Musterzimmer, aber für L-Form, Schrägen, beliebige Fenster und gedrehte Möbel. Gemeinsamer Unterbau: `src/core/light-grid.js` |
 | Ablauf | Gerechnet wird in einem eigenen Prozess (`src/view3d/light-worker.js`). Beim Ziehen gröber, nach dem Loslassen genau. Bis neues Licht da ist, bleibt das alte zu sehen |
+| Belichtung | `planningExposure` in `src/core/daylight.js`: wie im Musterzimmer, dazu ein schwaches Restlicht, damit man auch nachts planen kann |
 | Große Zimmer | gröbere Lichtfelder statt mehr |
 
 **Vereinfacht:** Die Deckenlampe ist nur gedacht, sie zählt bei keinem Urteil. Im L hängt in jedem Arm eine. Ohne Fenster leuchtet sie immer. Möbel sind in der Rechnung Quader, Türen sind zu. Möbelseiten dicht an einer Wand sind heller als in echt, weil man sie durch ausgeblendete Wände sieht.
