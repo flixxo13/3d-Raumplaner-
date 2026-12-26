@@ -60,7 +60,9 @@ export function validateProject(data) {
   if (version > SCHEMA_VERSION) {
     return fail('newer_version', 'Die Datei stammt aus einer neueren Version. Lade die Seite neu und versuch es noch einmal.');
   }
-  const current = version === 1 ? fromVersion1(/** @type {Record<string, unknown>} */ (data)) : data;
+  const second = version === 1 ? fromVersion1(/** @type {Record<string, unknown>} */ (data)) : data;
+  // Version 3 kennt zusätzlich nur das freiwillige Feld `frontH`.
+  const current = version === 1 || version === 2 ? { .../** @type {object} */ (second), schemaVersion: SCHEMA_VERSION } : data;
   if (!validateSchema(current)) {
     const place = validateSchema.errors?.[0]?.instancePath || '/';
     return fail('schema', `Die Datei enthält fehlende, unbekannte oder ungültige Angaben. Stelle: ${place}`);
@@ -100,6 +102,7 @@ function brokenRule({ rooms, items, layouts }) {
   }
   for (const [id, item] of Object.entries(items)) {
     if (item.name.trim() === '') return `Ein Möbelstück hat keinen Namen. Möbel: ${id}`;
+    if (item.frontH && item.frontH.cm > item.h.cm) return `Die Höhe ohne Kopfteil ist größer als das Möbelstück. Möbel: ${id}`;
     if (item.assemblyHeight && item.assemblyHeight.cm < item.h.cm) {
       return `Die Montagehöhe ist kleiner als das Möbelstück. Möbel: ${id}`;
     }

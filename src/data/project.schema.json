@@ -1,11 +1,11 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Datenvertrag v2",
+  "title": "Datenvertrag v3",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "rooms", "items", "layouts"],
   "properties": {
-    "schemaVersion": { "const": 2 },
+    "schemaVersion": { "const": 3 },
     "rooms": {
       "type": "object",
       "minProperties": 1,
@@ -139,6 +139,7 @@
         "w": { "$ref": "#/definitions/length" },
         "d": { "$ref": "#/definitions/length" },
         "h": { "$ref": "#/definitions/length" },
+        "frontH": { "$ref": "#/definitions/length" },
         "assembled": { "enum": ["lying", "standing", "placed"] },
         "assemblyHeight": { "$ref": "#/definitions/length" }
       }

@@ -4,7 +4,7 @@ Seite `raum.html`. Ein rechteckiges Zimmer mit Dachschrägen, Türen und Fenster
 
 ## Bedienung
 
-Möbel antippen, dann ziehen. Nur ein ausgewähltes Möbel lässt sich ziehen, sonst verschiebt man beim Umschauen versehentlich etwas. Daneben dreht ein Finger die Ansicht, zwei Finger zoomen und verschieben. Beim Ziehen rastet ein Möbel an Wänden und Nachbarn ein. „Abstand“ nimmt dieselbe Stelle als Zahl. Jeder Schritt lässt sich zurücknehmen.
+Möbel antippen, dann ziehen. Nur ein ausgewähltes Möbel lässt sich ziehen, sonst verschiebt man beim Umschauen versehentlich etwas. Daneben dreht ein Finger die Ansicht, zwei Finger zoomen und verschieben. Beim Ziehen rastet ein Möbel an Wänden und Nachbarn ein. „Abstand“ nimmt dieselbe Stelle als Zahl. Jeder Schritt lässt sich zurücknehmen. „Ganzer Raum“ erscheint, sobald die Ansicht bewegt wurde. Gleiche Namen bekommen in der Anzeige eine Nummer.
 
 Das Beispielzimmer wird nie gespeichert.
 
@@ -14,20 +14,20 @@ Regeln: `src/core/place.js`. Das schlechteste Teilurteil zählt, die vier Urteil
 
 | Prüfung | Regel |
 |---|---|
-| Stehen | Decke über allen Ecken der Grundfläche |
+| Stehen | Decke über allen Ecken der Grundfläche. Bett und Sofa zählen nur hinten mit voller Höhe, davor mit der Höhe ohne Kopfteil oder Lehne |
 | Aufrichten | Ganze Bewegungsbahn über eine Bodenkante, nach vorn oder hinten, dazu freier Boden: Höhe plus Tiefe |
 | Tür nach innen | Viertelkreis, nicht das Quadrat |
 | Tür nach außen | 60 cm frei vor der Tür |
 | Lücke | Platz zwischen den Nachbarn mit allen Unsicherheiten |
-| Fenster | nur ein Hinweis, kein Urteil |
+| Fenster, Schranktüren, Schubladen | nur ein Hinweis, kein Urteil |
 
 Geht das Aufrichten an der Stelle nicht, sucht die Seite eine andere: erst zwischen den Möbeln, dann im leeren Zimmer. Gesucht wird im Raster von 10 cm und gerade zu den Wänden. Findet sie zu wenig freien Boden, gibt es kein „passt nicht“, sondern kein Urteil.
 
-**Nicht geprüft:** Weg durch Treppenhaus und Türen, der Weg vom Aufrichten zum Stellplatz, Heizkörper, Lampen, Balken, Dachfenster und Türen von Schränken.
+**Nicht geprüft:** Weg durch Treppenhaus und Türen, der Weg vom Aufrichten zum Stellplatz, Heizkörper, Lampen, Balken, und Dachfenster. Ob Schranktüren und Schubladen wirklich ganz aufgehen, weiß die Seite nicht. Sie weist nur darauf hin, wenn etwas direkt davor steht. Bei „Regal“, „Anderes“ und Schränken aus dem Umzugs-Check fehlt dieser Hinweis.
 
 ## Annahmen
 
-60 cm vor einer Tür nach außen. Fensterflügel reichen um die halbe Fensterbreite ins Zimmer. Einen stehenden Schrank zu drehen zählt bei der Suche wie 100 cm Schieben. Einrasten ab 7 cm.
+60 cm vor einer Tür nach außen. Fensterflügel reichen um die halbe Fensterbreite ins Zimmer. Einen stehenden Schrank zu drehen zählt bei der Suche wie 100 cm Schieben. Einrasten ab 7 cm. Türen und Schubladen brauchen 50 cm. Ein Kopfteil ist höchstens 12 cm tief, eine Rückenlehne 35 cm. Ab wann ein Maß als ungewöhnlich gilt, steht in `KINDS` in `src/data/item-form.js`.
 
 ## Licht
 

@@ -15,8 +15,9 @@ const start = (project = exampleProject()) => {
 };
 const make = (kind) => readItem(startValues(kind), kind, null).item;
 const messageFor = (project, index = 0) => {
-  const { result, other } = checkPlacement(project, project.layouts.l1.placements, index);
-  return describePlace(result, other);
+  const { placements } = project.layouts.l1;
+  const { result, other, front } = checkPlacement(project, placements, index);
+  return describePlace(result, other, project.items[placements[index].itemId], front);
 };
 
 test('Ziehen: viele Schritte, ein Speichern, ein Rückgängig', () => {
@@ -36,7 +37,7 @@ test('Ziehen: viele Schritte, ein Speichern, ein Rückgängig', () => {
 
 test('Beispiel wird nie gespeichert, der eigene Stand bleibt und bekommt das neue Zimmer', () => {
   const own = {
-    schemaVersion: 2, rooms: { r1: { height: { cm: 240, src: 'measured' }, slopes: [], openings: {} } },
+    schemaVersion: 3, rooms: { r1: { height: { cm: 240, src: 'measured' }, slopes: [], openings: {} } },
     items: { i1: { name: 'Schrank', d: { cm: 60, src: 'spec' }, h: { cm: 200, src: 'spec' }, assembled: 'lying' } },
     layouts: { l1: { roomId: 'r1', placements: [] } },
   };
@@ -117,4 +118,34 @@ test('Texte: jedes Urteil mit Symbol, Wort und Grund', () => {
   assert.match(texts.get('schräge').advice, /weiter von der Schräge weg/);
   assert.match(texts.get('überschneidet').reason, /„Bett“/);
   assert.match(texts.get('tür').reason, /Tür/);
+});
+
+test('Texte: zu niedrige Decke nennt Ursache und nötige Höhe, falsche Maße fallen auf', () => {
+  const project = exampleProject();
+  project.layouts.l1.placements = [{ itemId: 'wardrobe', x: 300, y: 60, z: 0, rot: 0 }];
+  const { wardrobe } = project.items;
+  wardrobe.h.cm = 245;
+  const tall = messageFor(project);
+  assert.equal(tall.title, 'Passt nicht');
+  assert.match(tall.reason, /Decke ist zu niedrig zum Aufrichten: Schräg gekippt braucht es 252,2 cm Höhe, es fehlen etwa 2,2 cm/);
+  // Nachgestellt vom S23: Schrank ohne Art, Decke 240, es fehlen 238,6 cm.
+  Object.assign(project, exampleProject());
+  project.rooms.r1 = { ...project.rooms.r1, outline: [[0, 0], [1200, 0], [1200, 1200], [0, 1200]], height: { cm: 240, src: 'measured' }, slopes: [], openings: {} };
+  project.items.wardrobe = { name: 'Schrank', w: { cm: 200, src: 'measured' }, d: { cm: 355, src: 'measured' }, h: { cm: 321, src: 'measured' }, assembled: 'lying' };
+  project.layouts.l1.placements = [{ itemId: 'wardrobe', x: 600, y: 600, z: 0, rot: 0 }];
+  const swapped = messageFor(project);
+  assert.equal(swapped.title, 'Passt nicht');
+  assert.match(swapped.advice, /Tiefe 355 cm ist ungewöhnlich viel/);
+});
+
+test('Schrank: Bett direkt davor gibt einen Hinweis und ändert das Urteil nicht', () => {
+  const project = exampleProject();
+  project.layouts.l1.placements = [{ itemId: 'wardrobe', x: 300, y: 30, z: 0, rot: 0 }];
+  const free = messageFor(project);
+  assert.doesNotMatch(free.advice, /davor/);
+  project.items.wardrobe.assembled = 'placed';
+  project.layouts.l1.placements.push({ itemId: 'bed', x: 300, y: 170, z: 0, rot: 0 });
+  const blocked = messageFor(project);
+  assert.equal(blocked.title, 'Passt');
+  assert.match(blocked.advice, /Direkt davor steht „Bett“, Türen gehen vielleicht nicht ganz auf/);
 });

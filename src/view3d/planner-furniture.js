@@ -45,7 +45,7 @@ function fronts(w, d, h, across, up) {
 }
 
 /** @param {Item} item @param {number} w @param {number} d @param {number} h @returns {Part[]} */
-function partsOf({ kind }, w, d, h) {
+function partsOf({ kind, frontH }, w, d, h) {
   switch (kind) {
     case 'wardrobe': return fronts(w, d, h, Math.max(1, Math.round(w / 50)), 1);
     case 'dresser': return fronts(w, d, h, w > 120 ? 2 : 1, Math.max(1, Math.round(h / 25)));
@@ -58,13 +58,13 @@ function partsOf({ kind }, w, d, h) {
       ];
     }
     case 'bed': {
-      const frame = Math.min(32, h * 0.6);
-      const top = Math.min(h, frame + 20);
+      const top = Math.min(h, frontH?.cm ?? Math.min(32, h * 0.6) + 20);
+      const frame = Math.max(top * 0.4, top - 20);
       const pillows = w >= 130 ? 2 : 1;
       const pillow = (w - 10) / pillows;
       return [
         part(-w / 2, -d / 2, 0, w, 5, h, 'oak', { round: 1.5 }),
-        part(-w / 2, -d / 2 + 5, 6, w, d - 5, frame - 6, 'oak', { round: 1.5 }),
+        part(-w / 2, -d / 2 + 5, Math.min(6, frame / 2), w, d - 5, frame - Math.min(6, frame / 2), 'oak', { round: 1.5 }),
         ...legs(w - 12, d - 12, 6, 6),
         part(-w / 2 + 2, -d / 2 + 6, frame, w - 4, d - 8, top - frame - 4, 'cream', { shape: 'soft', round: 5 }),
         part(-w / 2 + 0.5, -d / 2 + 66, frame + 2, w - 1, d - 67, top - frame - 2, 'sage', { shape: 'soft', round: 6, wrinkle: 0.8 }),
@@ -75,14 +75,14 @@ function partsOf({ kind }, w, d, h) {
     case 'sofa': {
       const arm = Math.min(18, w * 0.14);
       const back = Math.min(22, d * 0.3);
-      const seat = Math.min(42, h * 0.55);
+      const seat = Math.min(42, h * 0.55, frontH?.cm ?? Infinity);
       const cushions = Math.max(1, Math.round((w - 2 * arm) / 75));
       const wide = (w - 2 * arm) / cushions;
       return [
         ...legs(w - 8, d - 8, 8, 5),
         part(-w / 2, -d / 2, 8, w, d, seat - 20, 'sage', { shape: 'soft', round: 4 }),
         part(-w / 2, -d / 2, 10, w, back, h - 10, 'sage', { shape: 'soft', round: 7 }),
-        ...[-w / 2, w / 2 - arm].map((x) => part(x, -d / 2, 10, arm, d, Math.min(h - 10, seat + 6), 'sage', { shape: 'soft', round: 6 })),
+        ...[-w / 2, w / 2 - arm].map((x) => part(x, -d / 2, 10, arm, d, Math.min(h - 10, (frontH?.cm ?? seat + 16) - 10), 'sage', { shape: 'soft', round: 6 })),
         ...Array.from({ length: cushions }, (_, i) =>
           part(-w / 2 + arm + i * wide + 0.4, -d / 2 + back - 2, seat - 15, wide - 0.8, d - back + 1, 15, 'sage', { shape: 'soft', round: 5, wrinkle: 0.4 })),
       ];

@@ -51,6 +51,8 @@ button:focus-visible, .chip:focus-visible, .input input:focus-visible, .choices 
 #back { left: calc(0.75rem + env(safe-area-inset-left)); }
 #undo { right: calc(0.75rem + env(safe-area-inset-right)); }
 
+#whole { top: calc(4rem + env(safe-area-inset-top)); right: calc(0.75rem + env(safe-area-inset-right)); }
+
 #status, #hint {
   position: fixed;
   left: 50%;
@@ -65,7 +67,7 @@ button:focus-visible, .chip:focus-visible, .input input:focus-visible, .choices 
   pointer-events: none;
 }
 #status { top: 40%; }
-#hint { top: calc(4.25rem + env(safe-area-inset-top)); }
+#hint { top: calc(7.25rem + env(safe-area-inset-top)); }
 #status:empty { display: none; }
 
 #bar, #card {
@@ -174,6 +176,9 @@ button:focus-visible, .chip:focus-visible, .input input:focus-visible, .choices 
 .item { display: flex; align-items: center; gap: 0.625rem; min-height: 3.25rem; background: var(--raised); border-color: transparent; text-align: left; }
 .item-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .item-state { color: var(--tone); font-size: 0.875rem; }
+.item-name small { display: block; color: var(--muted); font-weight: 400; }
+.warning { color: var(--accent); }
+.warning:empty { display: none; }
 .kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }
 .kinds button { padding: 0 0.125rem; font-size: 0.9375rem; font-weight: 400; }
 

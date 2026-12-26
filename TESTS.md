@@ -33,8 +33,12 @@ Stand: 26.12.2026, Musterzimmer am Commit, der diese Zeile enthält, übrige Pr�
 | Zimmer | Datei aus Version 1 laden, alle Angaben bleiben, `npm test` | PASS | Node 22.24.0, Linux |
 | Zimmer | Raum eingeben, Möbel anlegen, mit dem Finger ziehen, Abstand als Zahl, drehen, Rückgängig, Neuladen, Wechsel zum Umzugs-Check und zurück, Grafikverlust. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 mit Touch |
 | Zimmer | Raum zehnmal neu aufgebaut: belegter Grafikspeicher bleibt gleich | PASS | Chromium, Linux |
-| Zimmer | Dasselbe über einen Link, dazu wie flüssig das Ziehen ist | UNTESTED | Galaxy S23 |
+| Zimmer | Unklares Urteil „Beim Aufbauen fehlen etwa 238,6 cm“ nachgestellt: Ursache und nötige Höhe stehen im Text, ungewöhnliche Tiefe fällt auf. Schranktüren, Kopfteil unter der Schräge, gleiche Namen, Datei aus Version 2, `npm test` | PASS | Node 22.24.0, Linux |
+| Zimmer | Raum passt in den freien Bereich, auch 10 × 12 m und im Querformat. „Ganzer Raum“ erscheint nach dem Bewegen und stellt zurück. Bedienung per Skript | PASS | Chromium, Linux, 360 × 660 und 780 × 360 mit Touch |
+| Zimmer | Erste Fassung (Pull Request 6) über einen Link: Raum, Möbel, Liste und Urteile, 8 Screenshots | PASS | Galaxy S23, 26.12.2026 |
+| Zimmer | Möbel lassen sich flüssig ziehen, nach Gefühl, ohne Messwerte | PASS | Felix, Galaxy S23, 26.12.2026 |
+| Zimmer | Nachbesserung nach diesem Test über einen Link | UNTESTED | Galaxy S23 |
 
-Insgesamt 173 von 173 Tests bestanden. Typprüfung und Build ohne Fehler.
+Insgesamt 182 von 182 Tests bestanden. Typprüfung und Build ohne Fehler.
 
 Nicht geprüft: Vorleseprogramme, Safari, Firefox, ältere Geräte, Laptop mit Radeon 610M, Galaxy A55. Grau- und Weißkugel aus dem 3D-Leitfaden fehlen im Musterzimmer.

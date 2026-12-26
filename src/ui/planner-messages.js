@@ -1,5 +1,6 @@
 import { RESERVE_CM } from '../core/height.js';
 import { DOOR_PASSAGE_CM } from '../core/place.js';
+import { hasLowFront, unusualSize } from '../data/item-form.js';
 import { WALL_NAMES } from '../data/room-form.js';
 import { down, format, up } from './messages.js';
 
@@ -8,12 +9,13 @@ import { down, format, up } from './messages.js';
  * @typedef {import('../core/place.js').Erecting} Erecting
  * @typedef {import('../core/place.js').Finding} Finding
  * @typedef {import('./messages.js').Message} Message
+ * @typedef {import('../data/contract.js').Item} Item
  */
 
 /** @type {Record<string, string>} */
 const MEASURES = {
   roomHeight: 'die Raumhöhe', knee: 'der Kniestock', angle: 'die Neigung der Schräge', roomSize: 'die Länge der Wände',
-  height: 'die Höhe des Möbels', depth: 'die Tiefe des Möbels', assemblyHeight: 'die Montagehöhe',
+  frontHeight: 'die Höhe ohne Kopfteil oder Lehne', height: 'die Höhe des Möbels', depth: 'die Tiefe des Möbels', assemblyHeight: 'die Montagehöhe',
   itemSize: 'Breite und Tiefe des Möbels', otherSize: 'die Größe der Nachbarmöbel',
   doorWidth: 'die Türbreite', doorFrom: 'der Abstand der Tür von der Ecke',
 };
@@ -36,8 +38,8 @@ function detour({ where, awayCm, turned }) {
     : 'Bau es auf der markierten Fläche auf, bevor die anderen Möbel dort stehen.';
 }
 
-/** @param {Finding} finding @param {string} other @returns {{ reason: string, advice: string }} */
-function explain(finding, other) {
+/** @param {Finding} finding @param {string} other @param {Item} item @returns {{ reason: string, advice: string }} */
+function explain(finding, other, item) {
   const { code, verdict } = finding;
   if (code === 'assembly_unknown') {
     return { reason: 'Für den Aufbau im Stehen fehlt die Montagehöhe des Herstellers.', advice: 'Trag sie unter „Maße“ ein.' };
@@ -55,7 +57,7 @@ function explain(finding, other) {
 
   const place = {
     stand: finding.code === 'stand' && finding.sloped ? 'Unter der Schräge' : 'Unter der Decke',
-    erect: 'Beim Aufbauen',
+    erect: item.assembled === 'standing' ? 'Beim Aufbauen bis zur Decke' : 'Beim Aufrichten bis zur Decke',
     door: 'Beim Öffnen der Tür',
     passage: 'Vor der Tür',
     space: 'In der Lücke',
@@ -64,27 +66,41 @@ function explain(finding, other) {
     ? `Schieb es etwa ${Math.ceil(finding.moveCm)} cm weiter von der Schräge weg.` : '';
   const enough = code === 'passage' ? `Gerechnet mit ${DOOR_PASSAGE_CM} cm freiem Platz.` : '';
 
+  if (code === 'erect' && verdict === 'no_fit') {
+    if (item.assembled === 'standing') {
+      return { reason: `Die Decke ist zu niedrig zum Aufbauen: Laut Hersteller braucht es ${format(item.assemblyHeight?.cm ?? 0)} cm, es fehlen etwa ${missing} cm.`, advice: '' };
+    }
+    return {
+      reason: `Die Decke ist zu niedrig zum Aufrichten: Schräg gekippt braucht es ${format(Math.hypot(item.h.cm, item.d.cm))} cm Höhe, es fehlen etwa ${missing} cm.`,
+      advice: 'Fertig aufgebaut könnte es hier stehen. Prüfe, ob der Hersteller einen Aufbau im Stehen erlaubt.',
+    };
+  }
+  const low = code === 'stand' && finding.sloped && hasLowFront(item.kind) && !item.frontH
+    ? 'Gerechnet ist überall mit der vollen Höhe. Trag unter „Maße“ die Höhe ohne Kopfteil oder Lehne ein.' : '';
+
   switch (verdict) {
     case 'fits':
       return { reason: `${place} bleiben mindestens ${down(rest.min)} cm Luft.`, advice: '' };
     case 'tight':
-      return { reason: `${place} bleiben im ungünstigsten Fall nur ${down(rest.min)} cm Luft. Empfohlen sind ${RESERVE_CM} cm.`, advice: move || enough };
+      return { reason: `${place} bleiben im ungünstigsten Fall nur ${down(rest.min)} cm Luft. Empfohlen sind ${RESERVE_CM} cm.`, advice: low || move || enough };
     case 'remeasure':
       return {
         reason: `${place} fehlen im ungünstigsten Fall ${up(-rest.min)} cm, im günstigsten bleiben ${down(rest.max)} cm.`,
-        advice: `Am meisten zählt ${MEASURES[rest.decisive]}.${move ? ` Oder: ${move}` : ''}`,
+        advice: low || `Am meisten zählt ${MEASURES[rest.decisive]}.${move ? ` Oder: ${move}` : ''}`,
       };
     default:
-      return { reason: `${place} fehlen etwa ${missing} cm.`, advice: move || enough };
+      return { reason: `${place} fehlen etwa ${missing} cm.`, advice: low || move || enough };
   }
 }
 
 /**
  * Kurzes Urteil für die Karte im Zimmer.
- * @param {PlaceResult} result @param {string} other @returns {Message}
+ * @param {PlaceResult} result @param {string} other @param {Item} item @param {string} front was vor Türen oder Schubladen steht @returns {Message}
  */
-export function describePlace({ verdict, finding, erecting, blockedWindows }, other) {
-  const { reason, advice } = explain(finding, other);
+export function describePlace({ verdict, finding, erecting, blockedWindows }, other, item, front) {
+  const { reason, advice } = explain(finding, other, item);
+  const unusual = unusualSize(item.kind, item.d.cm, item.h.cm);
+  const byFront = front && verdict !== 'no_fit' ? `Direkt davor steht ${front}, ${item.kind === 'dresser' ? 'Schubladen' : 'Türen'} gehen vielleicht nicht ganz auf.` : '';
   // Ein Umweg beim Aufrichten hilft nur, wenn das Möbel hier auch stehen kann.
   const way = erecting && erecting.where !== 'here' && verdict !== 'no_fit' && erecting.rest.max >= 0 ? detour(erecting) : '';
   const byWindow = blockedWindows.length && verdict !== 'no_fit' ? 'Steht vor dem Fenster, es geht vielleicht nicht mehr ganz auf.' : '';
@@ -93,6 +109,6 @@ export function describePlace({ verdict, finding, erecting, blockedWindows }, ot
     ...(isDetour ? DETOUR : LOOKS[verdict ?? 'none']),
     title: isDetour ? 'Passt mit Umweg' : ['overlap', 'outside'].includes(finding.code) ? 'Hier kein Platz' : verdict ? TITLES[verdict] : 'Noch kein Urteil',
     reason: isDetour ? 'Hier kann es stehen, lässt sich hier aber nicht sicher aufbauen.' : reason,
-    advice: [way, advice, byWindow].filter(Boolean).join(' '),
+    advice: unusual || [way, advice, byFront, byWindow].filter(Boolean).join(' '),
   };
 }
