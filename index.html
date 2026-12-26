@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <meta name="color-scheme" content="light dark">
+    <link rel="icon" href="data:,">
+    <title>Umzugs-Check</title>
+    <script type="module" src="/src/ui/main.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Umzugs-Check</h1>
+      <p class="intro">Bekommst du deinen Schrank unter der Decke aufgebaut?</p>
+      <noscript><p>Für die Prüfung muss JavaScript eingeschaltet sein.</p></noscript>
+
+      <form id="form" novalidate>
+        <h2>Raum</h2>
+        <div data-field="roomHeight">
+          <label class="label" for="roomHeight">Raumhöhe</label>
+          <p class="hint" id="roomHeight-hint">Vom Boden bis zur niedrigsten Stelle einer flachen Decke.</p>
+          <div class="number"><input id="roomHeight" name="roomHeight" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 250" aria-describedby="roomHeight-hint roomHeight-error"><span aria-hidden="true">cm</span></div>
+          <p class="error" id="roomHeight-error" hidden></p>
+        </div>
+        <fieldset data-field="roomHeightSrc">
+          <legend>Woher ist die Raumhöhe?</legend>
+          <div class="choices">
+            <label><input type="radio" name="roomHeightSrc" value="measured" aria-describedby="roomHeightSrc-error"><span>gemessen</span></label>
+            <label><input type="radio" name="roomHeightSrc" value="estimated" aria-describedby="roomHeightSrc-error"><span>geschätzt</span></label>
+          </div>
+          <p class="error" id="roomHeightSrc-error" hidden></p>
+        </fieldset>
+
+        <h2>Schrank</h2>
+        <div data-field="height">
+          <label class="label" for="height">Höhe</label>
+          <div class="number"><input id="height" name="height" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 236" aria-describedby="height-error"><span aria-hidden="true">cm</span></div>
+          <p class="error" id="height-error" hidden></p>
+        </div>
+        <fieldset data-field="heightSrc">
+          <legend>Woher ist die Höhe?</legend>
+          <div class="choices">
+            <label><input type="radio" name="heightSrc" value="spec" aria-describedby="heightSrc-error"><span>Hersteller</span></label>
+            <label><input type="radio" name="heightSrc" value="measured" aria-describedby="heightSrc-error"><span>gemessen</span></label>
+            <label><input type="radio" name="heightSrc" value="estimated" aria-describedby="heightSrc-error"><span>geschätzt</span></label>
+          </div>
+          <p class="error" id="heightSrc-error" hidden></p>
+        </fieldset>
+        <div data-field="depth">
+          <label class="label" for="depth">Tiefe</label>
+          <div class="number"><input id="depth" name="depth" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 60" aria-describedby="depth-error"><span aria-hidden="true">cm</span></div>
+          <p class="error" id="depth-error" hidden></p>
+        </div>
+        <fieldset data-field="depthSrc">
+          <legend>Woher ist die Tiefe?</legend>
+          <div class="choices">
+            <label><input type="radio" name="depthSrc" value="spec" aria-describedby="depthSrc-error"><span>Hersteller</span></label>
+            <label><input type="radio" name="depthSrc" value="measured" aria-describedby="depthSrc-error"><span>gemessen</span></label>
+            <label><input type="radio" name="depthSrc" value="estimated" aria-describedby="depthSrc-error"><span>geschätzt</span></label>
+          </div>
+          <p class="error" id="depthSrc-error" hidden></p>
+        </fieldset>
+        <fieldset data-field="assembled">
+          <legend>Wie wird er aufgebaut?</legend>
+          <div class="choices">
+            <label><input type="radio" name="assembled" value="lying" aria-describedby="assembled-error"><span>liegend, dann aufrichten</span></label>
+            <label><input type="radio" name="assembled" value="standing" aria-describedby="assembled-error"><span>im Stehen</span></label>
+          </div>
+          <p class="error" id="assembled-error" hidden></p>
+        </fieldset>
+        <div id="standing" hidden>
+        <div data-field="assemblyHeight">
+          <label class="label" for="assemblyHeight">Montagehöhe laut Hersteller (falls bekannt)</label>
+          <p class="hint" id="assemblyHeight-hint">Raumhöhe, die laut Anleitung für den Aufbau nötig ist.</p>
+          <div class="number"><input id="assemblyHeight" name="assemblyHeight" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 245" aria-describedby="assemblyHeight-hint assemblyHeight-error"><span aria-hidden="true">cm</span></div>
+          <p class="error" id="assemblyHeight-error" hidden></p>
+        </div>
+        </div>
+
+        <button type="submit">Höhe prüfen</button>
+      </form>
+
+      <section id="result" aria-live="polite" aria-atomic="true" tabindex="-1"></section>
+      <footer>Planungshilfe auf Basis deiner Maße. Bitte miss vor Kauf, Aufbau oder Umbau nach. Keine Aussage zu Statik, Wandbefestigung oder Wohnfläche.</footer>
+    </main>
+  </body>
+</html>
