@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    <meta name="theme-color" content="#1b201e">
+    <link rel="icon" href="data:,">
+    <title>Musterzimmer in 3D</title>
+    <script type="module" src="/src/ui/showroom.js"></script>
+  </head>
+  <body>
+    <h1 class="unseen">Musterzimmer in 3D</h1>
+    <canvas id="room" tabindex="0" role="img" aria-label="Schlafzimmer in 3D mit Fenster, Bett, Schrank, Sessel und Stehlampe. Pfeiltasten verschieben, mit Umschalttaste drehen sie."></canvas>
+    <p id="status" role="status">Zimmer wird aufgebaut …</p>
+
+    <a class="chip" id="back" href="./">Umzugs-Check</a>
+    <button type="button" class="chip" id="more" aria-expanded="false" aria-controls="sheet">Mehr</button>
+
+    <p id="hint" hidden>Ein Finger dreht. Zwei Finger zoomen und verschieben.</p>
+
+    <section id="controls" aria-label="Licht" hidden>
+      <div class="time">
+        <label for="time">Uhrzeit</label>
+        <output id="time-text" for="time"></output>
+        <input id="time" type="range" step="5">
+      </div>
+      <div class="buttons">
+        <button type="button" id="blind" aria-pressed="false">Rollo zu</button>
+        <button type="button" id="lamp" aria-pressed="false">Lampe an</button>
+        <button type="button" id="reset">Ganzer Raum</button>
+      </div>
+    </section>
+
+    <section id="sheet" aria-labelledby="sheet-title" tabindex="-1" hidden>
+      <h2 id="sheet-title">Mehr</h2>
+      <p>Fester Beispielraum, 400 × 350 cm, 250 cm hoch. Sonne wie am 21. April in der Mitte Deutschlands, Fenster nach Südwesten.</p>
+      <fieldset>
+        <legend>Bildqualität</legend>
+        <div class="choices">
+          <label><input type="radio" name="quality" value="auto" checked><span>automatisch</span></label>
+          <label><input type="radio" name="quality" value="low"><span>niedrig</span></label>
+          <label><input type="radio" name="quality" value="medium"><span>mittel</span></label>
+          <label><input type="radio" name="quality" value="high"><span>hoch</span></label>
+        </div>
+      </fieldset>
+      <h3>Test auf deinem Handy</h3>
+      <p id="taps"></p>
+      <p id="frames">Die Kamera fährt drei Mal 60 Sekunden um den Raum. Lass die Seite dabei offen.</p>
+      <button type="button" id="measure">Flüssigkeit messen</button>
+      <button type="button" id="close">Schließen</button>
+      <p>3D mit <a href="./lizenzen/three.txt">Three.js (MIT-Lizenz)</a></p>
+    </section>
+    <noscript>Für die 3D-Ansicht muss JavaScript eingeschaltet sein.</noscript>
+  </body>
+</html>

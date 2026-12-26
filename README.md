@@ -2,7 +2,7 @@
 
 Prüft, ob sich ein Schrank unter einer flachen Decke aufbauen lässt. Das Urteil berücksichtigt, wie sicher die Maße sind.
 
-**Stand:** Erster Durchstich. Geprüft wird nur die Höhe. Die Rechnung für Dachschrägen ist vorhanden und getestet, aber noch nicht in der Eingabeseite. Das Projekt lässt sich als Datei speichern und wieder laden.
+**Stand:** Erster Durchstich. Geprüft wird nur die Höhe. Die Rechnung für Dachschrägen ist vorhanden und getestet, aber noch nicht in der Eingabeseite. Das Projekt lässt sich als Datei speichern und wieder laden. Dazu gibt es ein festes Musterzimmer in 3D (`zimmer.html`), noch ohne Verbindung zu den eigenen Maßen.
 
 ## Befehle
 
@@ -21,9 +21,10 @@ Node 22.24.0, siehe `.node-version`.
 
 | Ordner | Aufgabe |
 |---|---|
-| `src/core` | Prüfregeln, ohne Browser |
+| `src/core` | Prüfregeln, Sonnenstand und Lichtrechnung, ohne Browser |
 | `src/data` | Datenvertrag, Eingabeprüfung, Datei und Browserspeicher |
 | `src/state` | einziger Besitzer des Projektstands |
+| `src/view3d` | 3D-Ansicht, einziger Ort mit Three.js |
 | `src/ui` | Seite und Texte |
 
-Weiter: [Datenvertrag](docs/DATENVERTRAG_V1.md) · [Testergebnisse](TESTS.md) · [Fremde Bestandteile](ASSETS.md)
+Weiter: [Musterzimmer](docs/MUSTERZIMMER.md) · [Datenvertrag](docs/DATENVERTRAG_V1.md) · [Testergebnisse](TESTS.md) · [Fremde Bestandteile](ASSETS.md)

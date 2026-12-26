@@ -1,6 +1,6 @@
 # Testergebnisse
 
-Stand: 26.12.2026, Code-Commit `160feb2`. Status: PASS, FAIL, UNTESTED, BLOCKED, N/A.
+Stand: 26.12.2026, Musterzimmer am Commit, der diese Zeile enthält, übrige Prüfungen an `160feb2`. Status: PASS, FAIL, UNTESTED, BLOCKED, N/A.
 
 | AC | Prüfung | Ergebnis | Umgebung |
 |---|---|---|---|
@@ -16,7 +16,15 @@ Stand: 26.12.2026, Code-Commit `160feb2`. Status: PASS, FAIL, UNTESTED, BLOCKED,
 | AC-12 | Beides über die Seite, dazu Neuladen, Vorschau, Rückgängig, gesperrter Speicher. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 780, lokaler Server |
 | AC-12 | Dasselbe über einen Link | UNTESTED | Galaxy S23 |
 | AC-12 | Dasselbe über einen Link | UNTESTED | Galaxy S26 Ultra |
+| AC-15 | Uhrzeit ändert Sonnenrichtung und Farbe, Rollo nimmt mehr als 95 % des Tageslichts, Lampe schaltet, `npm test` und Bildvergleich | PASS | Node 22.24.0 und Chromium, Linux |
+| AC-15 | Dasselbe über einen Link | UNTESTED | Galaxy S23 |
+| AC-16 | Antippen und Bildzeit nach AC-21 und AC-22, auch im Profil „niedrig“. Messung unter „Mehr“ | UNTESTED | Galaxy S23 |
+| AC-16 | Dasselbe | UNTESTED | Galaxy S26 Ultra |
+| AC-17 | Bilder um 8, 12, 18 und 22 Uhr als glaubwürdig freigeben | UNTESTED | Felix |
+| Zusatz | Sonnenstand an fünf Zeitpunkten auf 0,1° wie PyEphem, `npm test` | PASS | Node 22.24.0, Linux |
+| Zusatz | Ein Finger dreht, zwei Finger zoomen und verschieben, „Ganzer Raum“ stellt zurück, Grafikverlust wird aufgefangen, in Ruhe wird nichts gezeichnet. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 mit Touch |
+| Zusatz | Umzugs-Check: Eingabe → Urteil, Wechsel ins Musterzimmer und zurück, Angaben bleiben. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 |
 
-Insgesamt 90 von 90 Tests bestanden. Typprüfung und Build ohne Fehler.
+Insgesamt 112 von 112 Tests bestanden. Typprüfung und Build ohne Fehler.
 
-Nicht geprüft: Vorleseprogramme, Safari, Firefox, ältere Geräte.
+Nicht geprüft: Vorleseprogramme, Safari, Firefox, ältere Geräte, Laptop mit Radeon 610M, Galaxy A55. Grau- und Weißkugel aus dem 3D-Leitfaden fehlen im Musterzimmer.
