@@ -15,7 +15,7 @@
       <p class="intro">Bekommst du deinen Schrank unter der Decke aufgebaut?</p>
       <noscript><p>Für die Prüfung muss JavaScript eingeschaltet sein.</p></noscript>
 
-      <form id="form" novalidate>
+      <form id="form" autocomplete="off" novalidate>
         <h2>Raum</h2>
         <div data-field="roomHeight">
           <label class="label" for="roomHeight">Raumhöhe</label>
@@ -82,6 +82,24 @@
       </form>
 
       <section id="result" aria-live="polite" aria-atomic="true" tabindex="-1"></section>
+
+      <section id="project" aria-labelledby="project-title">
+        <h2 id="project-title">Projekt</h2>
+        <p id="project-status" role="status"></p>
+        <p class="hint">Der Browser kann seinen Speicher löschen. Sichere dein Projekt deshalb auch als Datei.</p>
+        <button type="button" class="secondary" id="project-save">Als Datei speichern</button>
+        <button type="button" class="secondary" id="project-load">Datei laden</button>
+        <input type="file" id="project-file" aria-label="Projektdatei" hidden>
+        <p id="project-message" role="status" hidden></p>
+        <button type="button" class="secondary" id="project-undo" hidden>Laden rückgängig machen</button>
+        <div id="project-preview" role="group" aria-labelledby="preview-title" tabindex="-1" hidden>
+          <h3 id="preview-title">Dieses Projekt laden?</h3>
+          <div id="preview-lines"></div>
+          <p>Deine aktuellen Angaben werden ersetzt. Das kannst du danach rückgängig machen.</p>
+          <button type="button" id="preview-accept">Projekt laden</button>
+          <button type="button" class="secondary" id="preview-cancel">Abbrechen</button>
+        </div>
+      </section>
       <footer>Planungshilfe auf Basis deiner Maße. Bitte miss vor Kauf, Aufbau oder Umbau nach. Keine Aussage zu Statik, Wandbefestigung oder Wohnfläche.</footer>
     </main>
   </body>

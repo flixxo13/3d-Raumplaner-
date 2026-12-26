@@ -1,0 +1,164 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { MAX_FILE_BYTES, parseProject, serialize } from '../src/data/file.js';
+import { readForm, toFormValues } from '../src/data/form.js';
+import { createStore } from '../src/state/store.js';
+import { buildValidator, outputFile } from '../scripts/build-schema.js';
+
+const cm = (value, src = 'measured') => ({ cm: value, src });
+
+// Nutzt jedes Feld des Datenvertrags, auch solche, die die Seite noch nicht zeigt.
+const full = () => ({
+  schemaVersion: 1,
+  rooms: {
+    r1: {
+      outline: [[0, 0], [400, 0], [400, 350], [0, 350]],
+      height: cm(250.5), northDeg: 12.5,
+      slopes: [{ wall: 3, knee: cm(0), angle: { deg: 45, src: 'estimated' } }],
+      openings: [],
+    },
+    r2: { height: cm(240, 'estimated'), slopes: [], openings: [] },
+  },
+  items: {
+    i1: { name: 'Schrank „Groß“ 🚪', w: cm(150, 'spec'), d: cm(60, 'spec'), h: cm(236, 'spec'), assembled: 'lying', assemblyHeight: cm(245) },
+    i2: { name: '<b>Regal</b>', d: cm(30), h: cm(200), assembled: 'standing' },
+  },
+  layouts: { l1: { roomId: 'r1', placements: [{ itemId: 'i1', x: 75, y: 30, z: 0, rot: 90 }] } },
+});
+
+const bytesOf = (text) => new TextEncoder().encode(text);
+const parse = (data) => parseProject(bytesOf(typeof data === 'string' ? data : JSON.stringify(data)));
+const changed = (change) => { const data = full(); change(data); return data; };
+const values = {
+  roomHeight: '250', roomHeightSrc: 'measured', height: '236,5', heightSrc: 'spec',
+  depth: '60', depthSrc: 'spec', assembled: 'standing', assemblyHeight: '245',
+};
+
+test('Prüffunktion ist aus dem aktuellen Schema erzeugt', () => {
+  assert.equal(readFileSync(outputFile, 'utf8'), buildValidator(), 'Bitte „npm run schema“ ausführen.');
+});
+
+test('AC-12: speichern, laden, erneut speichern ergibt dieselbe Datei', () => {
+  for (const project of [full(), readForm(values).project]) {
+    const first = serialize(project);
+    const loaded = parse(first);
+    assert.equal(loaded.error, null);
+    assert.deepEqual(loaded.project, project);
+    assert.equal(serialize(loaded.project), first);
+  }
+});
+
+test('AC-12: auch der Weg über die Eingabefelder verändert nichts', () => {
+  for (const project of [full(), readForm(values).project]) {
+    const again = readForm(toFormValues(project), project);
+    assert.deepEqual(again.errors, {});
+    assert.equal(serialize(again.project), serialize(project));
+  }
+});
+
+test('Eingaben ändern nur das gezeigte Möbelstück und den gezeigten Raum', () => {
+  const base = full();
+  const { project } = readForm({ ...toFormValues(base), depth: '55' }, base);
+  const expected = changed((p) => { p.items.i1.d.cm = 55; });
+  assert.deepEqual(project, expected);
+  assert.deepEqual(base, full());
+});
+
+test('Ein höherer Schrank verwirft die unsichtbare, veraltete Montagehöhe', () => {
+  const base = full();
+  const { project } = readForm({ ...toFormValues(base), height: '246' }, base);
+  assert.equal(project.items.i1.assemblyHeight, undefined);
+  assert.equal(parse(serialize(project)).error, null);
+});
+
+test('AC-12: eine abgeschnittene Datei wird an jeder Stelle abgelehnt', () => {
+  const bytes = bytesOf(serialize(full()).trimEnd());
+  for (let length = 0; length < bytes.length; length++) {
+    const { project, error } = parseProject(bytes.slice(0, length));
+    assert.equal(project, null);
+    assert.equal(error.code, 'unreadable', `Länge ${length}`);
+  }
+});
+
+test('Obergrenze: 1 MB geht, ein Byte mehr nicht', () => {
+  const text = serialize(full());
+  const padded = text + ' '.repeat(MAX_FILE_BYTES - bytesOf(text).length);
+  assert.equal(parse(padded).error, null);
+  assert.equal(parse(`${padded} `).error.code, 'too_large');
+});
+
+const rejected = {
+  'kein JSON': ['Hallo', 'unreadable'],
+  'extrem verschachtelt': ['['.repeat(400_000) + ']'.repeat(400_000), 'unreadable'],
+  'null': ['null', 'not_a_project'],
+  'Liste': ['[]', 'not_a_project'],
+  'fremdes JSON': [{ name: 'x' }, 'not_a_project'],
+  'neuere Version': [changed((p) => { p.schemaVersion = 2; }), 'newer_version'],
+  'unbekannte Version': [changed((p) => { p.schemaVersion = 0; }), 'schema'],
+  'unbekanntes Feld': [changed((p) => { p.items.i1.color = 'rot'; }), 'schema'],
+  'fehlendes Feld': [changed((p) => { delete p.items.i1.h; }), 'schema'],
+  'Maß als Text': [changed((p) => { p.items.i1.h.cm = '236'; }), 'schema'],
+  'Maß zu klein': [changed((p) => { p.items.i1.h.cm = 0.9; }), 'schema'],
+  'Maß zu groß': [changed((p) => { p.rooms.r1.height.cm = 5001; }), 'schema'],
+  'Maß unendlich': [serialize(full()).replace('250.5', '1e999'), 'schema'],
+  'unbekannte Herkunft': [changed((p) => { p.items.i1.h.src = 'ki'; }), 'schema'],
+  'ungültige ID': [changed((p) => { p.items['1 <x>'] = p.items.i2; }), 'schema'],
+  'kein Raum': [changed((p) => { p.rooms = {}; }), 'schema'],
+  '21 Räume': [changed((p) => { for (let i = 3; i <= 21; i++) p.rooms[`r${i}`] = p.rooms.r2; }), 'schema'],
+  '501 Möbel': [changed((p) => { for (let i = 3; i <= 501; i++) p.items[`i${i}`] = p.items.i2; }), 'schema'],
+  'leerer Name': [changed((p) => { p.items.i1.name = '  '; }), 'rules'],
+  'Montagehöhe unter Schrankhöhe': [changed((p) => { p.items.i1.assemblyHeight.cm = 230; }), 'rules'],
+  'Schräge an fehlender Wand': [changed((p) => { p.rooms.r1.slopes[0].wall = 4; }), 'rules'],
+  'Aufstellung in fehlendem Raum': [changed((p) => { p.layouts.l1.roomId = 'constructor'; }), 'rules'],
+  'Aufstellung mit fehlendem Möbel': [changed((p) => { p.layouts.l1.placements[0].itemId = 'toString'; }), 'rules'],
+};
+for (const [name, [data, code]] of Object.entries(rejected)) {
+  test(`Import abgelehnt: ${name}`, () => {
+    const { project, error } = parse(data);
+    assert.equal(project, null);
+    assert.equal(error.code, code);
+    assert.ok(error.message.length > 10);
+  });
+}
+
+test('Kaputte Zeichen werden abgelehnt statt still ersetzt', () => {
+  const bytes = bytesOf(serialize(full()));
+  bytes[bytes.indexOf(0xf0)] = 0xff;
+  assert.equal(parseProject(bytes).error.code, 'unreadable');
+});
+
+test('„__proto__“ wird ignoriert und verändert keine Objekte', () => {
+  const text = serialize(full()).replace('{', '{ "__proto__": { "polluted": true },');
+  const { project } = parse(text);
+  assert.deepEqual(project, full());
+  assert.equal({}.polluted, undefined);
+  assert.equal(project.polluted, undefined);
+});
+
+test('Laden und Rückgängig: Stand, Entwurf und Speicher kommen zurück', async () => {
+  const written = [];
+  const store = createStore(async (project) => { written.push(project); });
+  const before = readForm(values).project;
+  await store.save(before);
+  await store.importProject(full(), { roomHeight: '2' });
+  assert.deepEqual(store.project, full());
+
+  // Prüfen ohne Änderung lässt „Rückgängig“ stehen.
+  await store.save(full());
+  assert.equal(store.canUndoImport, true);
+
+  const { draft, written: done } = store.undoImport();
+  await done;
+  assert.deepEqual(draft, { roomHeight: '2' });
+  assert.equal(store.project, before);
+  assert.equal(written.at(-1), before);
+  assert.equal(store.canUndoImport, false);
+});
+
+test('Nach einer gespeicherten Änderung gibt es kein Rückgängig mehr', async () => {
+  const store = createStore(async () => {});
+  await store.importProject(full(), {});
+  await store.save(changed((p) => { p.items.i1.h.cm = 230; }));
+  assert.equal(store.canUndoImport, false);
+});

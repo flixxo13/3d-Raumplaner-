@@ -99,3 +99,14 @@ test('Nachmessen nennt das Maß, „passt nicht“ die fehlenden Zentimeter', ()
   assert.match(textFor({ roomHeightSrc: 'estimated' }).advice, /Raumhöhe/);
   assert.match(textFor({ roomHeight: '240' }).reason, /3,5 cm/);
 });
+
+test('„Passt“ sagt ehrlich, wie weit die Maße abweichen dürfen', () => {
+  const estimated = textFor({ roomHeight: '240', roomHeightSrc: 'estimated', height: '200', heightSrc: 'estimated' });
+  assert.equal(estimated.title, 'Höhe passt');
+  assert.match(estimated.reason, /geschätzte Maße um 10 cm/);
+  assert.doesNotMatch(textFor({}).reason, /geschätzt/);
+  // Die Tiefe zählt beim Aufbau im Stehen nicht mit.
+  const standing = textFor({ depthSrc: 'estimated', assembled: 'standing', assemblyHeight: '240' });
+  assert.equal(standing.title, 'Höhe passt');
+  assert.doesNotMatch(standing.reason, /geschätzt/);
+});

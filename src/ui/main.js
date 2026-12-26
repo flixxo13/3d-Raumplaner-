@@ -1,29 +1,16 @@
 import './style.css';
-import { readForm } from '../data/form.js';
+import { readForm, shownIds } from '../data/form.js';
 import { checkProject } from './check.js';
-import { describe } from './messages.js';
+import { element, find } from './dom.js';
+import { SLOPED_ROOM, describe } from './messages.js';
+import { createProjectPanel } from './project-panel.js';
 
 const UNCHECKED = 'Geprüft ist nur die Höhe. Nicht geprüft: Stellfläche, freier Boden zum Aufbauen, '
   + 'Türen und Treppenhaus, Heizkörper, Dachschrägen.';
 
-/** @template {Element} T @param {string} selector @param {new () => T} type @returns {T} */
-function find(selector, type) {
-  const element = document.querySelector(selector);
-  if (!(element instanceof type)) throw new Error(`Element fehlt: ${selector}`);
-  return element;
-}
-
 const form = find('#form', HTMLFormElement);
 const result = find('#result', HTMLElement);
 const standing = find('#standing', HTMLElement);
-
-/** @param {string} tag @param {string} className @param {string} text */
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  node.className = className;
-  node.textContent = text;
-  return node;
-}
 
 /** @param {string} field @param {string} message */
 function setError(field, message) {
@@ -53,21 +40,28 @@ function clearResult() {
   result.replaceChildren();
 }
 
-// Ein altes Urteil darf nie neben geänderten Eingaben stehen bleiben.
-form.addEventListener('input', (event) => {
-  clearResult();
-  const { target } = event;
-  if (!(target instanceof HTMLInputElement)) return;
-  setError(target.name, '');
-  if (target.name === 'assembled') standing.hidden = target.value !== 'standing';
-});
+const readValues = () => /** @type {Record<string, string>} */ (Object.fromEntries(new FormData(form)));
 
-form.addEventListener('submit', (event) => {
-  event.preventDefault();
-  clearResult();
+/** Die Zusatzfrage muss zur gewählten Aufbauart passen. */
+function updateStanding() {
+  standing.hidden = readValues().assembled !== 'standing';
+}
 
-  const values = /** @type {Record<string, string>} */ (Object.fromEntries(new FormData(form)));
-  const { project, errors } = readForm(values);
+/** @param {Record<string, string | undefined>} values */
+function writeValues(values) {
+  for (const input of form.querySelectorAll('input')) {
+    const value = values[input.name] ?? '';
+    if (input.type === 'radio') input.checked = input.value === value;
+    else input.value = value;
+    setError(input.name, '');
+  }
+  updateStanding();
+  clearResult();
+}
+
+/** Prüft die Eingaben, zeigt Fehler am Feld und springt zum ersten. */
+function submitValues() {
+  const { project, errors } = readForm(readValues(), panel.project);
   const messages = /** @type {Record<string, string | undefined>} */ (errors);
   for (const node of form.querySelectorAll('[data-field]')) {
     const field = /** @type {HTMLElement} */ (node).dataset.field ?? '';
@@ -76,15 +70,37 @@ form.addEventListener('submit', (event) => {
   if (!project) {
     form.querySelector('[aria-invalid]')?.closest('[data-field]')?.scrollIntoView({ block: 'center' });
     /** @type {HTMLElement | null} */ (form.querySelector('[aria-invalid]'))?.focus({ preventScroll: true });
-    return;
   }
+  return project;
+}
 
-  showResult(describe(checkProject(project, 'r1', 'i1'), project.rooms.r1, project.items.i1));
+const panel = createProjectPanel({ readValues, writeValues, submitValues });
+
+// Ein altes Urteil darf nie neben geänderten Eingaben stehen bleiben.
+form.addEventListener('input', (event) => {
+  clearResult();
+  const { target } = event;
+  if (!(target instanceof HTMLInputElement)) return;
+  setError(target.name, '');
+  updateStanding();
+  panel.refresh();
+});
+
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  clearResult();
+  const project = submitValues();
+  if (!project) return;
+  panel.save(project);
+
+  const { roomId, itemId } = shownIds(project);
+  const room = project.rooms[roomId];
+  showResult(room.slopes.length > 0
+    ? SLOPED_ROOM
+    : describe(checkProject(project, roomId, itemId), room, project.items[itemId]));
   result.focus({ preventScroll: true });
   result.scrollIntoView({ block: 'nearest' });
 });
 
-// Der Browser stellt nach dem Neuladen Eingaben wieder her, die Zusatzfrage muss dazu passen.
-window.addEventListener('pageshow', () => {
-  standing.hidden = new FormData(form).get('assembled') !== 'standing';
-});
+// Der Browser stellt wegen autocomplete="off" keine Eingaben selbst wieder her, das macht nur der gespeicherte Stand.
+panel.start();

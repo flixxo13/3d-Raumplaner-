@@ -11,9 +11,11 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p jsconfig.json",
-    "test": "node --test \"test/*.test.js\""
+    "test": "node --test \"test/*.test.js\"",
+    "schema": "node scripts/build-schema.js"
   },
   "devDependencies": {
+    "ajv": "8.20.0",
     "typescript": "7.1.2",
     "vite": "8.4.6"
   }
