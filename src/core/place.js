@@ -58,6 +58,19 @@ const WINDOW_SASH_SHARE = 0.5;
 /** Bei diesen Drehungen steht ein Möbel gerade zur Wand. @param {number} rot */
 const isStraight = (rot) => rot % 90 === 0;
 
+/** @param {Placed} item @returns {Polygon} */
+export const footprint = ({ body, x, y, rot }) => rectangle(x, y, body.w.cm, body.d.cm, rot);
+
+/** Der Teil der Grundfläche, über dem das Möbel seine volle Höhe hat. @param {Placed} item @returns {Polygon} */
+export function rearOf(item) {
+  const { body: { w, d, low }, x, y, rot } = item;
+  if (!low) return footprint(item);
+  const back = Math.min(low.backCm, d.cm);
+  const [, front] = axes(rot);
+  const shift = (d.cm - back) / 2;
+  return rectangle(x - front[0] * shift, y - front[1] * shift, w.cm, back, rot);
+}
+
 /** Stellen im Raster, dazu immer die letzte bündig an der Wand: Sie ist am weitesten von einer Schräge weg. @param {number} last */
 function steps(last) {
   if (last < 0) return [];
@@ -372,13 +385,11 @@ export function createPlaceCheck(room, size) {
   }
 
   /** Höhe an der geplanten Stelle. @param {Placed} item @param {Polygon} polygon @returns {Finding} */
-  function checkStanding({ body, x, y, z, rot }, polygon) {
+  function checkStanding(item, polygon) {
+    const { body, x, y, z } = item;
     const near = nearSides(x, y);
     const { low } = body;
-    const back = low ? Math.min(low.backCm, body.d.cm) : 0;
-    const [, front] = axes(rot);
-    const shift = (body.d.cm - back) / 2;
-    const rear = low ? rectangle(x - front[0] * shift, y - front[1] * shift, body.w.cm, back, rot) : polygon;
+    const rear = rearOf(item);
     /** @param {import('./room.js').Plane[]} planes @param {(name: string) => Case} pick */
     const air = (planes, pick) => Math.min(above(planes, rear, z + large(body.h, pick('height'))),
       low ? above(planes, polygon, z + large(low.h, pick('frontHeight'))) : Infinity);
@@ -540,34 +551,49 @@ export function createPlaceCheck(room, size) {
     return { finding: /** @type {Extract<Finding, { code: 'radiator' }> | null} */ (finding), near };
   }
 
-  /** @param {Placed} item @returns {Polygon} */
-  const footprint = ({ body, x, y, rot }) => rectangle(x, y, body.w.cm, body.d.cm, rot);
+  /**
+   * Worin das Möbel an seiner Stelle steckt: Wand, anderes Möbel, Heizkörper, Decke. Die Höhe steht immer dabei, auch wenn sie reicht.
+   * @param {Placed} item @param {Polygon} polygon @param {Placed[]} others @param {Polygon[]} obstacles
+   */
+  function checkSolids(item, polygon, others, obstacles) {
+    /** @type {Finding[]} */
+    const findings = [];
+    const beyond = checkWalls(polygon);
+    if (beyond) findings.push(beyond);
+    const radiators = checkRadiators(item, polygon);
+    let deepest = -FLOAT_NOISE_CM;
+    let other = -1;
+    obstacles.forEach((obstacle, i) => {
+      if (others[i].z >= item.z + item.body.h.cm || item.z >= others[i].z + others[i].body.h.cm) return;
+      const gap = separation(polygon, obstacle);
+      if (gap < deepest) [deepest, other] = [gap, i];
+    });
+    if (other >= 0) {
+      findings.push({ code: 'overlap', verdict: 'no_fit', other, rest: { nominal: deepest, min: deepest, max: deepest, decisive: '' } });
+    }
+    if (radiators.finding) findings.push(radiators.finding);
+    findings.push(checkStanding(item, polygon));
+    return { findings, beyond: beyond !== null, nearRadiator: radiators.near };
+  }
 
   return {
+    /**
+     * Steckt das Möbel irgendwo drin? Derselbe Befund wie in `check`, aber ohne Aufrichten, Türen und Lücken und
+     * deshalb schnell genug, um beim Ziehen alle Möbel zu prüfen.
+     * @param {Placed} item @param {Placed[]} others @returns {Finding | null}
+     */
+    stuck(item, others) {
+      return checkSolids(item, footprint(item), others, others.map(footprint)).findings.find(({ verdict }) => verdict === 'no_fit') ?? null;
+    },
+
     /** @param {Placed} item @param {Placed[]} others @returns {PlaceResult} */
     check(item, others) {
       const polygon = footprint(item);
       const obstacles = others.map(footprint);
-      /** @type {Finding[]} */
-      const findings = [];
-      const beyond = checkWalls(polygon);
-      if (beyond) findings.push(beyond);
-      const radiators = checkRadiators(item, polygon);
-      let deepest = -FLOAT_NOISE_CM;
-      let other = -1;
-      obstacles.forEach((obstacle, i) => {
-        if (others[i].z >= item.z + item.body.h.cm || item.z >= others[i].z + others[i].body.h.cm) return;
-        const gap = separation(polygon, obstacle);
-        if (gap < deepest) [deepest, other] = [gap, i];
-      });
-      if (other >= 0) {
-        findings.push({ code: 'overlap', verdict: 'no_fit', other, rest: { nominal: deepest, min: deepest, max: deepest, decisive: '' } });
-      }
-      if (radiators.finding) findings.push(radiators.finding);
-      const standing = checkStanding(item, polygon);
+      const { findings, beyond, nearRadiator } = checkSolids(item, polygon, others, obstacles);
       const erect = checkErecting(item, obstacles);
       const { findings: doors, blockedWindows } = checkOpenings(item, polygon);
-      findings.push(standing, ...doors);
+      findings.push(...doors);
       if (erect) findings.push(erect);
       if (!beyond) findings.push(...checkGaps(item, others));
 
@@ -577,7 +603,7 @@ export function createPlaceCheck(room, size) {
         finding,
         erecting: erect && 'erecting' in erect ? erect.erecting : null,
         blockedWindows,
-        nearRadiator: radiators.near,
+        nearRadiator,
         blockedFront: checkFront(item, others, obstacles),
       };
     },

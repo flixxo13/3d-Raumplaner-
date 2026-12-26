@@ -39,6 +39,14 @@ function detour({ where, awayCm, turned }) {
     : 'Bau es auf der markierten Fläche auf, bevor die anderen Möbel dort stehen.';
 }
 
+/** Kurz, für das Schild direkt am Möbel. @param {Finding} finding */
+export function describeClash(finding) {
+  if (finding.code === 'overlap') return 'Steckt ineinander';
+  if (finding.code === 'outside') return `Steckt in Wand ${WALL_NAMES[finding.wall]}`;
+  if (finding.code === 'radiator') return 'Steckt im Heizkörper';
+  return finding.code === 'stand' && finding.sloped ? 'Steckt in der Schräge' : 'Höher als die Decke';
+}
+
 /** @param {Finding} finding @param {string} other @param {Item} item @returns {{ reason: string, advice: string }} */
 function explain(finding, other, item) {
   const { code, verdict } = finding;

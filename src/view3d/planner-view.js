@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, EdgesGeometry,
+  ACESFilmicToneMapping, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, EdgesGeometry, Group,
   LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PCFShadowMap, PerspectiveCamera, Plane, Raycaster,
   Scene, Shape, ShapeGeometry, Vector2, Vector3, WebGLRenderer,
 } from 'three';
@@ -190,6 +190,14 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
   const ruler = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, toneMapped: false }));
   glow.renderOrder = glowLine.renderOrder = ruler.renderOrder = 6;
   glow.visible = glowLine.visible = ruler.visible = false;
+  // Möbel, die in etwas stecken: rot überzogen, ihr Umriss auch durch andere Möbel hindurch. Vom Licht unabhängig, also auch nachts rot.
+  const stuckMaterial = new MeshBasicMaterial({ color: TONES['no-fit'], transparent: true, opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, toneMapped: false });
+  const stuckLineMaterial = new LineBasicMaterial({ color: TONES['no-fit'], depthTest: false, transparent: true, toneMapped: false });
+  const unitBox = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  const unitEdges = new EdgesGeometry(unitBox);
+  unitBox.dispose();
+  /** Markierung je Möbel, entsteht beim ersten Mal. @type {WeakMap<Furniture, Group>} */
+  const stuckMarks = new WeakMap();
   scene.add(frame, edges, area, glow, glowLine, ruler);
   /** @type {Item | null} */
   let framed = null;
@@ -253,6 +261,23 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
     });
     setPoints(glow, faces.flat(), index);
     setPoints(glowLine, rim ?? faces.flatMap((face) => face.flatMap((point, i) => [point, face[(i + 1) % face.length]])));
+  }
+
+  /** @param {Furniture} furniture @param {boolean} on */
+  function markStuck(furniture, on) {
+    let mark = stuckMarks.get(furniture);
+    if (!mark && on) {
+      mark = new Group();
+      // Dieselben Formen noch einmal. Sie gehören dem Möbel und werden mit ihm freigegeben.
+      for (const geometry of furniture.geometries) mark.add(new Mesh(geometry, stuckMaterial));
+      const outline = new LineSegments(unitEdges, stuckLineMaterial);
+      outline.scale.set(...furniture.size);
+      outline.renderOrder = 5;
+      mark.add(outline);
+      furniture.group.add(mark);
+      stuckMarks.set(furniture, mark);
+    }
+    if (mark) mark.visible = on;
   }
 
   /** @param {Item} item */
@@ -380,9 +405,9 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
     /**
      * Zeigt den Stand. Baut nur neu, was sich geändert hat.
      * @param {{ room: Room, items: Project['items'], placements: readonly Placement[], selected: number | null, part: Part | null,
-     *   tone: string, erectAt: [number, number][] | null, moving: boolean }} state `moving`: Der Finger zieht gerade etwas
+     *   tone: string, erectAt: [number, number][] | null, stuck: readonly number[], moving: boolean }} state `stuck`: Nummern der Möbel, die in etwas stecken. `moving`: Der Finger zieht gerade etwas
      */
-    show({ room, items, placements, selected, part, tone, erectAt, moving }) {
+    show({ room, items, placements, selected, part, tone, erectAt, stuck, moving }) {
       if (room !== shownRoom) {
         const resized = buildRoom(room);
         shownRoom = room;
@@ -411,6 +436,7 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
         group.rotation.y = (-rot * Math.PI) / 180;
         group.updateMatrixWorld();
         if (!group.parent) scene.add(group);
+        markStuck(pieces[i].furniture, stuck.includes(i));
       });
 
       const chosen = selected === null ? undefined : pieces[selected];
@@ -531,10 +557,11 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
       return hit ? toPlan(hit.x, hit.y, hit.z) : null;
     },
 
-    /** Bildpunkt einer Stelle im Grundriss. @param {[number, number, number]} plan @returns {[number, number]} */
+    /** Bildpunkt einer Stelle im Grundriss, null hinter der Kamera. @param {[number, number, number]} plan @returns {[number, number] | null} */
     screenPoint(plan) {
       const box = canvas.getBoundingClientRect();
       const point = new Vector3(...toScene(plan)).project(camera);
+      if (point.z > 1) return null;
       return [box.left + ((point.x + 1) / 2) * box.width, box.top + ((1 - point.y) / 2) * box.height];
     },
 
