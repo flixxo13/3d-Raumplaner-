@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "rooms": {
+    "r1": {
+      "outline": [
+        [
+          0,
+          0
+        ],
+        [
+          400,
+          0
+        ],
+        [
+          400,
+          350
+        ],
+        [
+          0,
+          350
+        ]
+      ],
+      "height": {
+        "cm": 250.5,
+        "src": "measured"
+      },
+      "northDeg": 12.5,
+      "slopes": [
+        {
+          "wall": 3,
+          "knee": {
+            "cm": 0,
+            "src": "measured"
+          },
+          "angle": {
+            "deg": 45,
+            "src": "estimated"
+          }
+        }
+      ],
+      "openings": []
+    },
+    "r2": {
+      "height": {
+        "cm": 240,
+        "src": "estimated"
+      },
+      "slopes": [],
+      "openings": []
+    }
+  },
+  "items": {
+    "i1": {
+      "name": "Schrank „Groß“ 🚪",
+      "w": {
+        "cm": 150,
+        "src": "spec"
+      },
+      "d": {
+        "cm": 60,
+        "src": "spec"
+      },
+      "h": {
+        "cm": 236,
+        "src": "spec"
+      },
+      "assembled": "lying",
+      "assemblyHeight": {
+        "cm": 245,
+        "src": "measured"
+      }
+    },
+    "i2": {
+      "name": "<b>Regal</b>",
+      "d": {
+        "cm": 30,
+        "src": "measured"
+      },
+      "h": {
+        "cm": 200,
+        "src": "measured"
+      },
+      "assembled": "standing"
+    }
+  },
+  "layouts": {
+    "l1": {
+      "roomId": "r1",
+      "placements": [
+        {
+          "itemId": "i1",
+          "x": 75,
+          "y": 30,
+          "z": 0,
+          "rot": 90
+        }
+      ]
+    }
+  }
+}

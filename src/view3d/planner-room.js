@@ -1,0 +1,218 @@
+import {
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, ExtrudeGeometry, Group, LineBasicMaterial, LineSegments,
+  Matrix4, Mesh, Path, PlaneGeometry, SRGBColorSpace, Shape, Sprite, SpriteMaterial, Vector3,
+} from 'three';
+import { bottomOf, ceilingFaces, nominalPlanes, planeAt, wallFrame, wallTop } from '../core/room.js';
+import { WALL_NAMES } from '../data/room-form.js';
+import { toScene } from './units.js';
+
+/**
+ * @typedef {import('../data/contract.js').Room} Room
+ * @typedef {import('../core/room.js').Size} Size
+ * @typedef {import('../core/room.js').Opening} Opening
+ * @typedef {import('./planner-materials.js').PlannerMaterials} Materials
+ */
+
+const WALL_CM = 14;
+/** Nur fürs Zeichnen: Ein Loch darf den Rand der Wand nicht berühren, sonst zerfällt die Fläche. */
+const EDGE_CM = 0.4;
+
+/** Quader zwischen zwei Ecken im Koordinatensystem einer Wand: längs, hoch, ins Zimmer. In cm. @param {number[]} min @param {number[]} max */
+function boxIn(min, max) {
+  const size = max.map((value, k) => (value - min[k]) / 100);
+  return new BoxGeometry(size[0], size[1], size[2])
+    .translate((min[0] + max[0]) / 200, (min[1] + max[1]) / 200, (min[2] + max[2]) / 200);
+}
+
+/** Wandkörper mit Löchern für Türen und Fenster. @param {[number, number][]} top @param {number} length @param {Opening[]} openings */
+function wallGeometry(top, length, openings) {
+  const highest = (/** @type {number} */ s) => {
+    const i = Math.max(1, top.findIndex(([at]) => at >= s));
+    const [[s0, z0], [s1, z1]] = [top[i - 1], top[i]];
+    return z0 + ((z1 - z0) * (s - s0)) / (s1 - s0);
+  };
+  const shape = new Shape();
+  shape.moveTo(-WALL_CM / 100, 0);
+  /** @type {Path[]} */
+  const holes = [];
+  for (const opening of [...openings].sort((a, b) => a.from.cm - b.from.cm)) {
+    const left = Math.max(EDGE_CM, opening.from.cm);
+    const right = Math.min(length - EDGE_CM, opening.from.cm + opening.width.cm);
+    const low = bottomOf(opening);
+    const high = Math.min(low + opening.height.cm, highest(left) - EDGE_CM, highest(right) - EDGE_CM);
+    const corners = [[left, low], [left, high], [right, high], [right, low]].map(([s, z]) => [s / 100, z / 100]);
+    if (low < EDGE_CM) {
+      // Bis zum Boden: kein Loch, sondern eine Kerbe im Umriss.
+      for (const [s, z] of corners) shape.lineTo(s, z < EDGE_CM / 100 ? 0 : z);
+    } else {
+      const hole = new Path();
+      hole.moveTo(corners[0][0], corners[0][1]);
+      for (const [s, z] of corners.slice(1)) hole.lineTo(s, z);
+      hole.closePath();
+      holes.push(hole);
+    }
+  }
+  shape.lineTo((length + WALL_CM) / 100, 0);
+  shape.lineTo((length + WALL_CM) / 100, top[top.length - 1][1] / 100);
+  for (const [s, z] of [...top].reverse()) shape.lineTo(s / 100, z / 100);
+  shape.lineTo(-WALL_CM / 100, top[0][1] / 100);
+  shape.closePath();
+  shape.holes = holes;
+  return new ExtrudeGeometry(shape, { depth: WALL_CM / 100, bevelEnabled: false }).translate(0, 0, -WALL_CM / 100);
+}
+
+/** @param {string} name */
+function label(name) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const context = canvas.getContext('2d');
+  if (context) {
+    context.fillStyle = 'rgb(24 29 27 / 0.72)';
+    context.beginPath();
+    context.arc(64, 64, 60, 0, 2 * Math.PI);
+    context.fill();
+    context.fillStyle = '#f1f4f2';
+    context.font = '700 76px system-ui, sans-serif';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(name, 64, 69);
+  }
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+  const sprite = new Sprite(new SpriteMaterial({ map, toneMapped: false }));
+  sprite.scale.setScalar(0.3);
+  return sprite;
+}
+
+/** @param {Room} room @param {Size} size @param {Materials} materials */
+export function createPlannerRoom(room, size, materials) {
+  const { looks, cut, sky, swing } = materials;
+  const root = new Group();
+  const planes = nominalPlanes(room, size);
+  const { w, l } = size;
+  const openings = Object.values(room.openings);
+
+  /** @param {Group} group @param {BufferGeometry} geometry @param {import('three').Material | import('three').Material[]} material */
+  const add = (group, geometry, material) => {
+    const mesh = new Mesh(geometry, material);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  };
+
+  const floor = new PlaneGeometry(w / 100, l / 100).rotateX(-Math.PI / 2).translate(w / 200, 0, l / 200);
+  const position = floor.getAttribute('position');
+  const uv = floor.getAttribute('uv');
+  for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i), position.getZ(i)); // Texturen rechnen in Metern.
+  add(root, floor, looks.floor);
+  add(root, new BoxGeometry((w + 2 * WALL_CM) / 100, 0.14, (l + 2 * WALL_CM) / 100).translate(w / 200, -0.075, l / 200), cut);
+
+  const walls = WALL_NAMES.map((name, wall) => {
+    const { start, along, inward, length } = wallFrame(size, wall);
+    const group = new Group();
+    // Örtlich: x längs der Wand, y hoch, z ins Zimmer.
+    const [ax, ay, az] = toScene([along[0] * 100, along[1] * 100, 0]);
+    const [nx, ny, nz] = toScene([inward[0] * 100, inward[1] * 100, 0]);
+    const [sx, sy, sz] = toScene([start[0], start[1], 0]);
+    group.matrix = new Matrix4().set(ax, 0, nx, sx, ay, 1, ny, sy, az, 0, nz, sz, 0, 0, 0, 1);
+    group.matrixAutoUpdate = false;
+    root.add(group);
+
+    const own = openings.filter((opening) => opening.wall === wall);
+    add(group, wallGeometry(wallTop(size, planes, wall), length, own), [looks.wall, cut]);
+
+    // Fußleiste zwischen den Türen
+    let from = 0;
+    const doors = own.filter((opening) => bottomOf(opening) < 7).sort((a, b) => a.from.cm - b.from.cm);
+    for (const [left, right] of [...doors.map((door) => [door.from.cm, door.from.cm + door.width.cm]), [length, length]]) {
+      if (left - from > 1) add(group, boxIn([from, 0, 0], [left, 6, 1.2]), looks.white);
+      from = right;
+    }
+
+    for (const opening of own) {
+      const [x0, x1] = [opening.from.cm, opening.from.cm + opening.width.cm];
+      const z0 = bottomOf(opening);
+      const z1 = z0 + opening.height.cm;
+      if (opening.type === 'door') {
+        add(group, boxIn([x0, 0.5, -6], [x1, z1, -2]), looks.white);
+        for (const bar of [[[x0 - 5, 0, 0], [x0, z1 + 5, 1.4]], [[x1, 0, 0], [x1 + 5, z1 + 5, 1.4]], [[x0, z1, 0], [x1, z1 + 5, 1.4]]]) {
+          add(group, boxIn(bar[0], bar[1]), looks.white);
+        }
+        const grip = opening.hinge === 'start' ? x1 - 8 : x0 + 8;
+        const inner = opening.hinge === 'start' ? grip - 11 : grip + 11;
+        add(group, boxIn([Math.min(grip, inner), 104, 1.5], [Math.max(grip, inner), 106, 3]), looks.metal);
+        add(group, boxIn([grip - 1, 104, -2], [grip + 1, 106, 3]), looks.metal);
+        if (opening.opens === 'in') {
+          // Viertelkreis am Boden: Hier schwenkt die Tür. Er bleibt sichtbar, auch wenn die Wand ausgeblendet ist.
+          const arc = new CircleGeometry(opening.width.cm / 100, 32, opening.hinge === 'start' ? 0 : Math.PI / 2, Math.PI / 2)
+            .rotateX(Math.PI / 2).translate((opening.hinge === 'start' ? x0 : x1) / 100, 0.006, 0);
+          const zone = new Mesh(arc, swing);
+          zone.applyMatrix4(group.matrix);
+          zone.renderOrder = 2;
+          root.add(zone);
+        }
+      } else {
+        add(group, boxIn([x0, z0, -WALL_CM + 1], [x1, z1, -WALL_CM + 1.5]), sky);
+        const middle = (x0 + x1) / 2;
+        const sashes = opening.width.cm > 90 ? [[[middle - 4, z0, -11], [middle + 4, z1, -6]]] : [];
+        for (const bar of [
+          [[x0, z0, -11], [x0 + 6, z1, -6]], [[x1 - 6, z0, -11], [x1, z1, -6]],
+          [[x0 + 6, z0, -11], [x1 - 6, z0 + 6, -6]], [[x0 + 6, z1 - 6, -11], [x1 - 6, z1, -6]], ...sashes,
+        ]) add(group, boxIn(bar[0], bar[1]), looks.white);
+        if (z0 > 10) add(group, boxIn([x0 - 4, z0 - 2.5, -6], [x1 + 4, z0, 4]), looks.white);
+      }
+    }
+
+    const mark = label(name);
+    mark.position.set(...toScene([
+      start[0] + (along[0] * length) / 2 - inward[0] * (WALL_CM + 24), start[1] + (along[1] * length) / 2 - inward[1] * (WALL_CM + 24), 0,
+    ]));
+    root.add(mark);
+    const inside = new Vector3(...toScene([inward[0], inward[1], 0])).normalize();
+    return { group, inside, origin: new Vector3(sx, sy, sz) };
+  });
+
+  // Decke und Schrägen zeigen nur nach unten. Von oben schaut man dadurch hindurch.
+  /** @type {number[]} */
+  const edges = [];
+  for (const { plane, polygon } of ceilingFaces(size, planes)) {
+    const corners = polygon.map(([x, y]) => new Vector3(...toScene([x, y, planeAt(plane, x, y)])));
+    const normal = corners[1].clone().sub(corners[0]).cross(corners[2].clone().sub(corners[0]));
+    if (normal.y > 0) corners.reverse();
+    const geometry = new BufferGeometry();
+    const points = corners.slice(2).flatMap((_, i) => [corners[0], corners[i + 1], corners[i + 2]]);
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(points.flatMap((point) => point.toArray())), 3));
+    geometry.computeVertexNormals();
+    add(root, geometry, looks.ceiling);
+    if (plane.kx || plane.ky) {
+      // Schrägen bleiben von oben als Schleier zu sehen, sonst wüsste man nicht, wo es niedrig wird.
+      const veil = new Mesh(geometry, materials.veil);
+      veil.renderOrder = 5;
+      root.add(veil);
+      corners.forEach((corner, i) => edges.push(...corner.toArray(), ...corners[(i + 1) % corners.length].toArray()));
+    }
+  }
+  const lineMaterial = new LineBasicMaterial({ color: 0xf2c879, transparent: true, opacity: 0.8 });
+  const lines = new BufferGeometry();
+  lines.setAttribute('position', new BufferAttribute(new Float32Array(edges), 3));
+  root.add(new LineSegments(lines, lineMaterial));
+
+  return {
+    root,
+    /** Blendet Wände aus, die zwischen Kamera und Zimmer stehen. @param {Vector3} camera */
+    cutAway(camera) {
+      for (const { group, inside, origin } of walls) group.visible = camera.clone().sub(origin).dot(inside) > 0;
+    },
+    dispose() {
+      lineMaterial.dispose();
+      root.traverse((node) => {
+        if (node instanceof Mesh || node instanceof LineSegments) node.geometry.dispose();
+        if (node instanceof Sprite) {
+          node.material.map?.dispose();
+          node.material.dispose();
+        }
+      });
+    },
+  };
+}

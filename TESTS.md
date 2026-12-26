@@ -27,7 +27,14 @@ Stand: 26.12.2026, Musterzimmer am Commit, der diese Zeile enthält, übrige Pr�
 | Zusatz | Sonnenstand an fünf Zeitpunkten auf 0,1° wie PyEphem, `npm test` | PASS | Node 22.24.0, Linux |
 | Zusatz | Ein Finger dreht, zwei Finger zoomen und verschieben, „Ganzer Raum“ stellt zurück, Grafikverlust wird aufgefangen, in Ruhe wird nichts gezeichnet. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 mit Touch |
 | Zusatz | Umzugs-Check: Eingabe → Urteil, Wechsel ins Musterzimmer und zurück, Angaben bleiben. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 |
+| Zimmer | AC-10 und AC-11 an der geplanten Stelle: dieselben Zahlen wie im Umzugs-Check und in der Schrägen-Formel, `npm test` | PASS | Node 22.24.0, Linux |
+| Zimmer | Aufrichten unter zwei Schrägen, auch schräg zum First: stimmt mit einer unabhängigen Abtastung der Bewegung überein, `npm test` | PASS | Node 22.24.0, Linux |
+| Zimmer | Türen, Fenster, Wände, Nachbarmöbel, zu wenig Boden, `npm test` | PASS | Node 22.24.0, Linux |
+| Zimmer | Datei aus Version 1 laden, alle Angaben bleiben, `npm test` | PASS | Node 22.24.0, Linux |
+| Zimmer | Raum eingeben, Möbel anlegen, mit dem Finger ziehen, Abstand als Zahl, drehen, Rückgängig, Neuladen, Wechsel zum Umzugs-Check und zurück, Grafikverlust. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 mit Touch |
+| Zimmer | Raum zehnmal neu aufgebaut: belegter Grafikspeicher bleibt gleich | PASS | Chromium, Linux |
+| Zimmer | Dasselbe über einen Link, dazu wie flüssig das Ziehen ist | UNTESTED | Galaxy S23 |
 
-Insgesamt 112 von 112 Tests bestanden. Typprüfung und Build ohne Fehler.
+Insgesamt 173 von 173 Tests bestanden. Typprüfung und Build ohne Fehler.
 
 Nicht geprüft: Vorleseprogramme, Safari, Firefox, ältere Geräte, Laptop mit Radeon 610M, Galaxy A55. Grau- und Weißkugel aus dem 3D-Leitfaden fehlen im Musterzimmer.

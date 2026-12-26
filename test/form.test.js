@@ -11,14 +11,14 @@ const valid = {
   assembled: 'lying', assemblyHeight: '',
 };
 
-test('Gültige Eingabe ergibt den Datenvertrag v1', () => {
+test('Gültige Eingabe ergibt den Datenvertrag v2', () => {
   const { project, errors } = readForm(valid);
   assert.deepEqual(errors, {});
   assert.deepEqual(project, {
-    schemaVersion: 1,
-    rooms: { r1: { height: { cm: 250, src: 'measured' }, slopes: [], openings: [] } },
+    schemaVersion: 2,
+    rooms: { r1: { height: { cm: 250, src: 'measured' }, slopes: [], openings: {} } },
     items: { i1: {
-      name: 'Schrank',
+      name: 'Schrank', kind: 'wardrobe',
       d: { cm: 60, src: 'spec' }, h: { cm: 236, src: 'spec' },
       assembled: 'lying',
     } },
@@ -70,6 +70,11 @@ test('Montagehöhe: freiwillig, aber nie kleiner als der Schrank und nur stehend
   const lying = readForm({ ...valid, assemblyHeight: 'viel' });
   assert.deepEqual(lying.errors, {});
   assert.equal(lying.project?.items.i1.assemblyHeight, undefined);
+});
+
+test('Nur hingestellt: es zählt die eigene Höhe', () => {
+  const { project } = readForm({ ...valid, assembled: 'placed', roomHeight: '240' });
+  assert.equal(checkProject(project, 'r1', 'i1').verdict, 'tight');
 });
 
 const textFor = (changes) => {

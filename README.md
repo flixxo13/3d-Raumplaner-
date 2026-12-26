@@ -2,7 +2,7 @@
 
 Prüft, ob sich ein Schrank unter einer flachen Decke aufbauen lässt. Das Urteil berücksichtigt, wie sicher die Maße sind.
 
-**Stand:** Erster Durchstich. Geprüft wird nur die Höhe. Die Rechnung für Dachschrägen ist vorhanden und getestet, aber noch nicht in der Eingabeseite. Das Projekt lässt sich als Datei speichern und wieder laden. Dazu gibt es ein festes Musterzimmer in 3D (`zimmer.html`), noch ohne Verbindung zu den eigenen Maßen.
+**Stand:** Der Umzugs-Check prüft die Höhe unter einer flachen Decke. „Eigenes Zimmer in 3D“ (`raum.html`) prüft ein Möbel an seiner Stelle: Dachschräge, Aufrichten, Türen, Wände und andere Möbel. Beide Seiten teilen sich ein Projekt, das sich als Datei speichern und laden lässt. Dazu gibt es ein festes Musterzimmer in 3D (`zimmer.html`).
 
 ## Befehle
 
@@ -24,7 +24,8 @@ Node 22.24.0, siehe `.node-version`.
 | `src/core` | Prüfregeln, Sonnenstand und Lichtrechnung, ohne Browser |
 | `src/data` | Datenvertrag, Eingabeprüfung, Datei und Browserspeicher |
 | `src/state` | einziger Besitzer des Projektstands |
+| `src/view2d` | Grundriss im Formular |
 | `src/view3d` | 3D-Ansicht, einziger Ort mit Three.js |
 | `src/ui` | Seite und Texte |
 
-Weiter: [Musterzimmer](docs/MUSTERZIMMER.md) · [Datenvertrag](docs/DATENVERTRAG_V1.md) · [Testergebnisse](TESTS.md) · [Fremde Bestandteile](ASSETS.md)
+Weiter: [Eigenes Zimmer](docs/EIGENES_ZIMMER.md) · [Musterzimmer](docs/MUSTERZIMMER.md) · [Datenvertrag](docs/DATENVERTRAG_V2.md) · [Testergebnisse](TESTS.md) · [Fremde Bestandteile](ASSETS.md)

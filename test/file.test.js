@@ -10,18 +10,21 @@ const cm = (value, src = 'measured') => ({ cm: value, src });
 
 // Nutzt jedes Feld des Datenvertrags, auch solche, die die Seite noch nicht zeigt.
 const full = () => ({
-  schemaVersion: 1,
+  schemaVersion: 2,
   rooms: {
     r1: {
-      outline: [[0, 0], [400, 0], [400, 350], [0, 350]],
+      outline: [[0, 0], [400, 0], [400, 350], [0, 350]], outlineSrc: 'measured',
       height: cm(250.5), northDeg: 12.5,
       slopes: [{ wall: 3, knee: cm(0), angle: { deg: 45, src: 'estimated' } }],
-      openings: [],
+      openings: {
+        door1: { type: 'door', wall: 1, from: cm(10), width: cm(88.5), height: cm(200), hinge: 'end', opens: 'in' },
+        window1: { type: 'window', wall: 1, from: cm(150), width: cm(120), height: cm(110), sill: cm(0, 'estimated') },
+      },
     },
-    r2: { height: cm(240, 'estimated'), slopes: [], openings: [] },
+    r2: { height: cm(240, 'estimated'), slopes: [], openings: {} },
   },
   items: {
-    i1: { name: 'Schrank „Groß“ 🚪', w: cm(150, 'spec'), d: cm(60, 'spec'), h: cm(236, 'spec'), assembled: 'lying', assemblyHeight: cm(245) },
+    i1: { name: 'Schrank „Groß“ 🚪', kind: 'wardrobe', w: cm(150, 'spec'), d: cm(60, 'spec'), h: cm(236, 'spec'), assembled: 'lying', assemblyHeight: cm(245) },
     i2: { name: '<b>Regal</b>', d: cm(30), h: cm(200), assembled: 'standing' },
   },
   layouts: { l1: { roomId: 'r1', placements: [{ itemId: 'i1', x: 75, y: 30, z: 0, rot: 90 }] } },
@@ -94,7 +97,7 @@ const rejected = {
   'null': ['null', 'not_a_project'],
   'Liste': ['[]', 'not_a_project'],
   'fremdes JSON': [{ name: 'x' }, 'not_a_project'],
-  'neuere Version': [changed((p) => { p.schemaVersion = 2; }), 'newer_version'],
+  'neuere Version': [changed((p) => { p.schemaVersion = 3; }), 'newer_version'],
   'unbekannte Version': [changed((p) => { p.schemaVersion = 0; }), 'schema'],
   'unbekanntes Feld': [changed((p) => { p.items.i1.color = 'rot'; }), 'schema'],
   'fehlendes Feld': [changed((p) => { delete p.items.i1.h; }), 'schema'],
@@ -107,6 +110,14 @@ const rejected = {
   'kein Raum': [changed((p) => { p.rooms = {}; }), 'schema'],
   '21 Räume': [changed((p) => { for (let i = 3; i <= 21; i++) p.rooms[`r${i}`] = p.rooms.r2; }), 'schema'],
   '501 Möbel': [changed((p) => { for (let i = 3; i <= 501; i++) p.items[`i${i}`] = p.items.i2; }), 'schema'],
+  'Tür mit Brüstung': [changed((p) => { p.rooms.r1.openings.door1.sill = cm(90); }), 'schema'],
+  'Fenster mit Türband': [changed((p) => { p.rooms.r1.openings.window1.hinge = 'end'; }), 'schema'],
+  'unbekannte Öffnung': [changed((p) => { p.rooms.r1.openings.door1.type = 'luke'; }), 'schema'],
+  'Version 2 mit alter Liste': [changed((p) => { p.rooms.r1.openings = []; }), 'schema'],
+  'Tür an fehlender Wand': [changed((p) => { p.rooms.r1.openings.door1.wall = 4; }), 'rules'],
+  'Tür ohne Wände': [changed((p) => { delete p.rooms.r1.outline; p.rooms.r1.slopes = []; }), 'rules'],
+  'Tür länger als die Wand': [changed((p) => { p.rooms.r1.openings.door1.from.cm = 300; }), 'rules'],
+  'Tür und Fenster überlappen': [changed((p) => { p.rooms.r1.openings.window1.from.cm = 50; }), 'rules'],
   'leerer Name': [changed((p) => { p.items.i1.name = '  '; }), 'rules'],
   'Montagehöhe unter Schrankhöhe': [changed((p) => { p.items.i1.assemblyHeight.cm = 230; }), 'rules'],
   'Schräge an fehlender Wand': [changed((p) => { p.rooms.r1.slopes[0].wall = 4; }), 'rules'],
@@ -121,6 +132,39 @@ for (const [name, [data, code]] of Object.entries(rejected)) {
     assert.ok(error.message.length > 10);
   });
 }
+
+test('Alte Datei aus Version 1 bleibt lesbar, alle Angaben bleiben', () => {
+  const bytes = readFileSync(new URL('./fixtures/projekt-v1.json', import.meta.url));
+  const old = JSON.parse(bytes.toString());
+  assert.equal(old.schemaVersion, 1);
+  const { project, error } = parseProject(bytes);
+  assert.equal(error, null);
+  assert.equal(project.schemaVersion, 2);
+  for (const room of Object.values(old.rooms)) room.openings = {};
+  assert.deepEqual(project, { ...old, schemaVersion: 2 });
+  assert.equal(serialize(parse(serialize(project)).project), serialize(project));
+});
+
+test('Version 1 mit unerlaubtem Inhalt wird nicht durch das Anheben gültig', () => {
+  const old = JSON.parse(readFileSync(new URL('./fixtures/projekt-v1.json', import.meta.url), 'utf8'));
+  old.rooms.r1.openings = [{ type: 'door' }];
+  assert.equal(parse(old).error.code, 'schema');
+  for (const rooms of [null, [], 'x', { r1: null }]) assert.equal(parse({ ...old, rooms }).error.code, 'schema');
+});
+
+test('Umzugs-Check: zeigt das erste Möbel, das aufgebaut wird, und kommt ohne Möbel aus', () => {
+  const base = changed((p) => {
+    p.items = { bett: { name: 'Bett', d: cm(200), h: cm(50), assembled: 'placed' }, ...p.items };
+  });
+  const { project } = readForm({ ...toFormValues(base), depth: '55' }, base);
+  assert.equal(project.items.i1.d.cm, 55);
+  assert.deepEqual(project.items.bett, base.items.bett);
+  const empty = changed((p) => { p.items = {}; p.layouts.l1.placements = []; });
+  assert.equal(parse(empty).error, null);
+  assert.equal(toFormValues(empty).height, '');
+  assert.equal(toFormValues(empty).roomHeight, '250,5');
+  assert.equal(readForm({ ...toFormValues(empty), ...values }, empty).project.items.i1.h.cm, 236.5);
+});
 
 test('Kaputte Zeichen werden abgelehnt statt still ersetzt', () => {
   const bytes = bytesOf(serialize(full()));

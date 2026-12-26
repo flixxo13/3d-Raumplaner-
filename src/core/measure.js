@@ -11,8 +11,8 @@ export const LENGTH_UNCERTAINTY_CM = { measured: 1, spec: 0.5, estimated: 10 };
 /** Unsicherheit eines Winkels in ± Grad. „measured“ ist vereinbart, die anderen Werte sind Annahmen. */
 export const ANGLE_UNCERTAINTY_DEG = { measured: 1, spec: 1, estimated: 5 };
 
-/** @param {Length | Angle} measure @returns {{ value: number, low: number, high: number }} */
-function bounds(measure) {
+/** Nennwert und Grenzen eines Maßes. @param {Length | Angle} measure @returns {{ value: number, low: number, high: number }} */
+export function bounds(measure) {
   const isLength = 'cm' in measure;
   const value = isLength ? measure.cm : measure.deg;
   const uncertainty = (isLength ? LENGTH_UNCERTAINTY_CM : ANGLE_UNCERTAINTY_DEG)[measure.src];

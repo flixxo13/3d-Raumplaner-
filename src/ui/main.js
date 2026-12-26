@@ -93,7 +93,7 @@ form.addEventListener('submit', (event) => {
   if (!project) return;
   panel.save(project);
 
-  const { roomId, itemId } = shownIds(project);
+  const { roomId, itemId = '' } = shownIds(project);
   const room = project.rooms[roomId];
   showResult(room.slopes.length > 0
     ? SLOPED_ROOM

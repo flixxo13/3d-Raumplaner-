@@ -22,7 +22,10 @@ export function createStore(write) {
     get canUndoImport() { return beforeImport !== null; },
 
     /** Übernimmt den Stand, der schon gespeichert ist. @param {Project} stored */
-    restore(stored) { project = stored; },
+    restore(stored) {
+      project = stored;
+      beforeImport = null;
+    },
 
     /** @param {Project} next */
     save(next) {

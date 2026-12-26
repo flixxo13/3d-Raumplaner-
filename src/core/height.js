@@ -4,7 +4,7 @@ import { restWithUncertainty } from './measure.js';
  * @typedef {import('./measure.js').Length} Length
  * @typedef {import('./measure.js').Rest} Rest
  * @typedef {'fits' | 'tight' | 'remeasure' | 'no_fit'} Verdict
- * @typedef {'lying' | 'standing'} Assembled
+ * @typedef {'lying' | 'standing' | 'placed'} Assembled
  * @typedef {{
  *   verdict: Verdict | null,
  *   rule: 'tilt' | 'assembly' | 'standing',
@@ -33,6 +33,7 @@ export function classify({ min, max }) {
  * Liegend aufgebaut: Beim Aufrichten über die Tiefe zählt die Diagonale aus Höhe und Tiefe.
  * Stehend aufgebaut: Es zählt die Montagehöhe des Herstellers. Fehlt sie, gibt es kein Urteil,
  * außer der Schrank ist selbst schon sicher höher als der Raum.
+ * Nur hingestellt: Es zählt die eigene Höhe.
  *
  * @param {{ roomHeight: Length, height: Length, depth: Length,
  *           assembled: Assembled, assemblyHeight?: Length }} input
@@ -50,6 +51,7 @@ export function checkHeight({ roomHeight, height, depth, assembled, assemblyHeig
       (v) => v.roomHeight - Math.hypot(v.height, v.depth));
     return result('tilt', rest, classify(rest));
   }
+  if (assembled === 'placed') return result('standing', standingRest, standing);
   if (standing === 'no_fit' || !assemblyHeight) {
     return result('standing', standingRest, standing === 'no_fit' ? 'no_fit' : null);
   }

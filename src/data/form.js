@@ -14,7 +14,7 @@ import { SCHEMA_VERSION } from './contract.js';
 export const LIMITS = {
   roomHeight: { label: 'Raumhöhe', min: 150, max: 600 },
   height: { label: 'Höhe des Schranks', min: 30, max: 400 },
-  depth: { label: 'Tiefe des Schranks', min: 10, max: 150 },
+  depth: { label: 'Tiefe des Schranks', min: 10, max: 300 },
   assemblyHeight: { label: 'Montagehöhe', min: 30, max: 500 },
 };
 
@@ -24,13 +24,16 @@ export function parseNumber(text) {
   return match ? Number(match[1].replace(',', '.')) : null;
 }
 
-/** @param {NumberField} field @param {string} text @returns {{ cm: number } | { error: string }} */
-function readNumber(field, text) {
-  const { label, min, max } = LIMITS[field];
+/**
+ * Liest eine Länge und erklärt verständlich, was daran nicht stimmt.
+ * @param {{ label: string, min: number, max: number }} limit @param {string} text
+ * @returns {{ cm: number } | { error: string }}
+ */
+export function readLength({ label, min, max }, text) {
   if (text.trim() === '') return { error: `${label} fehlt. Bitte in cm eintragen.` };
   const cm = parseNumber(text);
   if (cm === null) return { error: `${label}: Bitte nur eine Zahl in cm eintragen, zum Beispiel 236,5.` };
-  if (cm <= 0) return { error: `${label} muss größer als 0 sein.` };
+  if (cm < 0 || (cm === 0 && min > 0)) return { error: `${label} muss ${min > 0 ? 'größer als 0' : 'mindestens 0'} sein.` };
   if (cm >= min && cm <= max) return { cm };
 
   const inRange = (/** @type {number} */ value) => value >= min && value <= max;
@@ -40,7 +43,7 @@ function readNumber(field, text) {
 }
 
 /**
- * Prüft die Eingaben und baut daraus ein Projekt nach Datenvertrag v1.
+ * Prüft die Eingaben und baut daraus ein Projekt nach Datenvertrag v2.
  * Bei mindestens einem Fehler gibt es kein Projekt.
  * Mit `base` ändert es nur Raum und Möbel, die die Seite zeigt. Alles andere bleibt erhalten.
  *
@@ -53,7 +56,7 @@ export function readForm(values, base = null) {
   const errors = {};
 
   const number = (/** @type {NumberField} */ field) => {
-    const result = readNumber(field, values[field] ?? '');
+    const result = readLength(LIMITS[field], values[field] ?? '');
     if ('cm' in result) return result.cm;
     errors[field] = result.error;
     return NaN;
@@ -76,12 +79,12 @@ export function readForm(values, base = null) {
   };
   const h = { cm: number('height'), src: choice('heightSrc', itemSources, askSource) };
   const d = { cm: number('depth'), src: choice('depthSrc', itemSources, askSource) };
-  const assembled = choice('assembled', /** @type {const} */ (['lying', 'standing']),
+  const assembled = choice('assembled', /** @type {const} */ (['lying', 'standing', 'placed']),
     'Bitte wähle, wie der Schrank aufgebaut wird.');
 
-  const { roomId, itemId } = base ? shownIds(base) : { roomId: 'r1', itemId: 'i1' };
+  const { roomId, itemId = 'i1' } = base ? shownIds(base) : { roomId: 'r1' };
   /** @type {import('./contract.js').Item} */
-  const item = { name: 'Schrank', ...base?.items[itemId], d, h, assembled };
+  const item = { ...(base?.items[itemId] ?? { name: 'Schrank', kind: 'wardrobe' }), d, h, assembled };
   if (assembled === 'standing') {
     if ((values.assemblyHeight ?? '').trim() === '') {
       delete item.assemblyHeight;
@@ -100,16 +103,22 @@ export function readForm(values, base = null) {
     errors,
     project: {
       schemaVersion: SCHEMA_VERSION,
-      rooms: { ...base?.rooms, [roomId]: { ...(base?.rooms[roomId] ?? { slopes: [], openings: [] }), height: roomHeight } },
+      rooms: { ...base?.rooms, [roomId]: { ...(base?.rooms[roomId] ?? { slopes: [], openings: {} }), height: roomHeight } },
       items: { ...base?.items, [itemId]: item },
       layouts: base?.layouts ?? { l1: { roomId, placements: [] } },
     },
   };
 }
 
-/** Raum und Möbel, die die Eingabeseite zeigt: jeweils das erste. @param {import('./contract.js').Project} project */
+/**
+ * Raum und Möbel, die die Eingabeseite zeigt: der erste Raum und das erste Möbel, das aufgebaut werden muss.
+ * Gibt es keins, das erste überhaupt.
+ * @param {import('./contract.js').Project} project
+ * @returns {{ roomId: string, itemId?: string }}
+ */
 export function shownIds({ rooms, items }) {
-  return { roomId: Object.keys(rooms)[0], itemId: Object.keys(items)[0] };
+  const ids = Object.keys(items);
+  return { roomId: Object.keys(rooms)[0], itemId: ids.find((id) => items[id].assembled !== 'placed') ?? ids[0] };
 }
 
 /**
@@ -120,8 +129,14 @@ export function shownIds({ rooms, items }) {
 export function toFormValues(project) {
   const { roomId, itemId } = shownIds(project);
   const { height } = project.rooms[roomId];
-  const { h, d, assembled, assemblyHeight } = project.items[itemId];
   const text = (/** @type {number} */ cm) => String(cm).replace('.', ',');
+  if (itemId === undefined) {
+    return {
+      roomHeight: text(height.cm), roomHeightSrc: height.src,
+      height: '', heightSrc: '', depth: '', depthSrc: '', assembled: '', assemblyHeight: '',
+    };
+  }
+  const { h, d, assembled, assemblyHeight } = project.items[itemId];
   return {
     roomHeight: text(height.cm), roomHeightSrc: height.src,
     height: text(h.cm), heightSrc: h.src,
