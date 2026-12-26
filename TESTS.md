@@ -55,8 +55,10 @@ Stand: 26.12.2026, Musterzimmer am Commit, der diese Zeile enthält, übrige Pr�
 | Heizkörper | Darin, bündig davor, darüber, Nische daneben, Boden zum Aufrichten, alle vier Wände, `npm test` | PASS | Node 22.24.0, Linux |
 | L-Form, Heizkörper | L eingeben, Heizkörper unter dem Fenster und an der inneren Wand, beides in 2D und 3D ziehen, Schrank davor, Schräge, Neuladen. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 mit Touch |
 | L-Form, Heizkörper | Heizkörper zehnmal ein- und ausgebaut: belegter Grafikspeicher bleibt gleich | PASS | Chromium, Linux |
+| L-Form | Form unter „Raum“ wechseln, während ein Fenster an einer ausgeblendeten Wand sitzt: Meldung ohne sichtbares Fenster (Pull Request 10) | FAIL | Galaxy S23, 26.12.2026 |
+| L-Form | Danach: Fenster rot im Grundriss, „Entfernen“, „Übernehmen“, Rückgängig, Streifen am Boden. `npm test` und Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 mit Touch |
 | L-Form, Heizkörper | Dasselbe über einen Link | UNTESTED | Galaxy S23 |
 
-Insgesamt 265 von 265 Tests bestanden. Typprüfung und Build ohne Fehler.
+Insgesamt 266 von 266 Tests bestanden. Typprüfung und Build ohne Fehler.
 
 Nicht geprüft: Vorleseprogramme, Safari, Firefox, ältere Geräte, Laptop mit Radeon 610M, Galaxy A55. Grau- und Weißkugel aus dem 3D-Leitfaden fehlen im Musterzimmer.

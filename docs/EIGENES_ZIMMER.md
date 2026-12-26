@@ -8,7 +8,7 @@ Möbel antippen, dann ziehen. Nur ein ausgewähltes Möbel lässt sich ziehen, s
 
 ### Türen, Fenster, Heizkörper und Schrägen
 
-- Wand antippen, dann „+ Tür“, „+ Fenster“, „+ Heizung“ oder „+ Schräge“. Vordere Wände sind in 3D ausgeblendet, dort gilt ihr Buchstabe. Im kleinen Grundriss unter „Raum“ geht es genauso.
+- Wand antippen, dann „+ Tür“, „+ Fenster“, „+ Heizung“ oder „+ Schräge“. Vordere Wände sind in 3D ausgeblendet, dort gilt ihr Buchstabe. Im kleinen Grundriss unter „Raum“ geht es genauso. Türen und Fenster in ausgeblendeten Wänden zeigt ein farbiger Streifen am Boden, er lässt sich antippen.
 - „In 2D“ und „In 3D“ zeigen dasselbe Zimmer und lassen sich gleich bedienen. Von oben markieren Streifen auf der Wand Türen (blau) und Fenster (hell), Heizkörper sind oben orange.
 - Eine ausgewählte Tür, ein Fenster oder ein Heizkörper lässt sich an der Wand entlangziehen, auch um die Ecke. Die Abstände zu beiden Ecken stehen am Bild. Gezogen wird nur an Stellen, an denen die Öffnung passt.
 - Genaue Maße stehen in der Karte darunter. Ist eine Zahl unmöglich, sagt die Karte warum, und der Raum bleibt unverändert.
@@ -23,6 +23,7 @@ Ein L ist ein Rechteck, dem eine Ecke fehlt.
 - Wand antippen, dann „+ L-Form“: Es fehlt die Ecke, die der Stelle am nächsten ist. Oder unter „Raum“ die Form wählen.
 - Der runde Griff an der inneren Ecke lässt sich in 2D und 3D ziehen. „Andere Ecke“ versetzt sie, „Löschen“ macht wieder ein Rechteck.
 - Gemessen werden die beiden ganzen Wände und die beiden an der inneren Ecke. Der Rest ergibt sich. Die Buchstaben laufen im Uhrzeigersinn ab oben, im L bis F.
+- Ist bei einer Form etwas im Weg, steht es unter „Raum“ rot im Grundriss und lässt sich dort entfernen. Das gilt erst mit „Übernehmen“.
 - Türen bleiben beim Umbau an ihrer Stelle. Beginnt ihre Wand danach woanders, gilt der neue Abstand als geschätzt. Bei einer Zahl für die Ecke bleibt dagegen der gemessene Abstand.
 - Eine Schräge gilt als eine Dachfläche über dem ganzen Zimmer. An den beiden inneren Wänden gibt es deshalb keine.
 

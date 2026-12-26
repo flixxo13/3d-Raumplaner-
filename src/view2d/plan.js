@@ -17,9 +17,10 @@ function shape(tag, attributes) {
  * @param {SVGSVGElement} svg
  * @param {import('../core/room.js').Size} size
  * @param {{ wall: number, reachCm: number }[]} slopes `reachCm`: so weit reicht die Schräge ins Zimmer
- * @param {{ type: 'door' | 'window' | 'radiator', wall: number, from: number, width: number, hinge: string, opens: string, depth: number }[]} openings
+ * @param {{ type: 'door' | 'window' | 'radiator', wall: number, from: number, width: number, hinge: string, opens: string, depth: number, blocked?: boolean }[]} openings
+ * @param {import('../core/room.js').Size} [built] Zimmer, in dem Schrägen und Öffnungen eingebaut sind, solange `size` erst eine Vorschau ist
  */
-export function drawPlan(svg, size, slopes, openings) {
+export function drawPlan(svg, size, slopes, openings, built = size) {
   const { w, l } = size;
   const margin = Math.max(w, l) * 0.14;
   const thick = Math.max(w, l) * 0.018;
@@ -31,22 +32,22 @@ export function drawPlan(svg, size, slopes, openings) {
   svg.replaceChildren(inside, shape('polygon', { points, class: 'plan-floor', 'stroke-width': thick }));
 
   for (const { wall, reachCm } of slopes) {
-    const { start, along, inward } = wallFrame(size, wall);
+    const { start, along, inward } = wallFrame(built, wall);
     const far = w + l; // Lang genug für jede Wand, der Rest wird abgeschnitten.
     const corners = [[-far, 0], [far, 0], [far, reachCm], [-far, reachCm]].map(([s, t]) =>
       `${start[0] + along[0] * s + inward[0] * t},${start[1] + along[1] * s + inward[1] * t}`);
     svg.append(shape('polygon', { points: corners.join(' '), class: 'plan-slope', 'clip-path': 'url(#plan-inside)' }));
   }
-  for (const { type, wall, from, width, hinge, opens, depth } of openings) {
-    const { start, along, inward } = wallFrame(size, wall);
+  for (const { type, wall, from, width, hinge, opens, depth, blocked } of openings) {
+    const { start, along, inward } = wallFrame(built, wall);
     /** @param {number} s @param {number} t */
     const at = (s, t) => `${start[0] + along[0] * s + inward[0] * t} ${start[1] + along[1] * s + inward[1] * t}`;
     if (type === 'radiator') {
-      svg.append(shape('path', { d: `M${at(from, 0)}L${at(from + width, 0)}L${at(from + width, depth)}L${at(from, depth)}Z`, class: 'plan-radiator' }));
+      svg.append(shape('path', { d: `M${at(from, 0)}L${at(from + width, 0)}L${at(from + width, depth)}L${at(from, depth)}Z`, class: blocked ? 'plan-blocked' : 'plan-radiator' }));
       continue;
     }
-    svg.append(shape('path', { d: `M${at(from, 0)}L${at(from + width, 0)}`, class: `plan-${type}`, 'stroke-width': thick * 2.2 }));
-    if (type === 'door' && opens === 'in' && hinge) {
+    svg.append(shape('path', { d: `M${at(from, 0)}L${at(from + width, 0)}`, class: blocked ? 'plan-blocked' : `plan-${type}`, 'stroke-width': thick * 2.2 }));
+    if (!blocked && type === 'door' && opens === 'in' && hinge) {
       const [fixed, free, sweep] = hinge === 'start' ? [from, from + width, 1] : [from + width, from, 0];
       svg.append(shape('path', { d: `M${at(free, 0)}A${width} ${width} 0 0 ${sweep} ${at(fixed, width)}L${at(fixed, 0)}`, class: 'plan-swing', 'stroke-width': thick * 0.6 }));
     }
