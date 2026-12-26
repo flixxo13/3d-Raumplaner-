@@ -1,4 +1,5 @@
 import { FLOAT_NOISE_CM, RESERVE_CM } from '../core/height.js';
+import { LENGTH_UNCERTAINTY_CM } from '../core/measure.js';
 
 /**
  * @typedef {import('../core/height.js').HeightResult} HeightResult
@@ -33,12 +34,17 @@ export function describe({ verdict, rule, rest, decisive, standing }, room, item
   const measure = MEASURE_NAMES[decisive];
 
   switch (verdict) {
-    case 'fits':
+    case 'fits': {
+      const used = rule === 'tilt' ? [room.height, item.h, item.d] : [room.height, item.assemblyHeight];
+      const tolerance = used.some((m) => m?.src === 'estimated')
+        ? `Eingerechnet ist, dass geschätzte Maße um ${LENGTH_UNCERTAINTY_CM.estimated} cm abweichen können.`
+        : 'Kleine Abweichungen beim Messen sind eingerechnet.';
       return {
         tone: 'fits', symbol: '✓', title: 'Höhe passt',
-        reason: `${action} bleiben nach deinen Maßen mindestens ${down(rest.min)} cm Luft, auch wenn die Maße leicht abweichen.`,
+        reason: `${action} bleiben nach deinen Maßen mindestens ${down(rest.min)} cm Luft. ${tolerance}`,
         advice: '',
       };
+    }
     case 'tight':
       return {
         tone: 'tight', symbol: '!', title: 'Höhe knapp',
