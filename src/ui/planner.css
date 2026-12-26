@@ -104,6 +104,14 @@ button:focus-visible, .chip:focus-visible, .input input:focus-visible, .choices 
 #card-text p { margin: 0.125rem 0 0; }
 #card-text p:empty { display: none; }
 #card-advice { color: var(--muted); }
+/* Zweite Frage neben dem Platz: Kommt es durch die Türen? */
+#open-way { display: flex; align-items: center; gap: 0.625rem; width: 100%; margin-bottom: 0.625rem; padding: 0 0.625rem; border-color: transparent; background: var(--raised); font-weight: 400; text-align: left; }
+#open-way > :nth-child(2) { flex: 1; }
+#open-way .symbol, .door .symbol { width: 1.375rem; height: 1.375rem; font-size: 0.875rem; }
+.door { margin-top: 0.75rem; padding: 0.75rem 0.875rem; border-left: 5px solid var(--tone); border-radius: 0.75rem; background: var(--raised); }
+.add-part { width: 100%; margin-top: 0.75rem; }
+.door p { margin: 0.25rem 0 0; }
+.door-head { display: flex; align-items: center; gap: 0.625rem; }
 #position { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; padding-bottom: 0.625rem; }
 #position .field { margin: 0; }
 
@@ -127,6 +135,7 @@ button:focus-visible, .chip:focus-visible, .input input:focus-visible, .choices 
 .sheet-foot button, #sheet-body > button { width: 100%; }
 #sheet-body > button { margin-top: 0.75rem; }
 #sheet-body > p { margin: 0 0 0.5rem; }
+#sheet-body > .note { margin: 0.75rem 0; }
 #sheet h3 { margin: 1.25rem 0 0.5rem; font-size: 1rem; }
 .danger { width: 100%; border-color: transparent; color: var(--error); }
 
@@ -173,10 +182,11 @@ button:focus-visible, .chip:focus-visible, .input input:focus-visible, .choices 
 .adders button { padding: 0 0.25rem; }
 
 .list { display: grid; gap: 0.5rem; }
-.item { display: flex; align-items: center; gap: 0.625rem; min-height: 3.25rem; background: var(--raised); border-color: transparent; text-align: left; }
+.item { display: flex; width: 100%; align-items: center; gap: 0.625rem; min-height: 3.25rem; background: var(--raised); border-color: transparent; text-align: left; }
 .item-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .item-state { color: var(--tone); font-size: 0.875rem; }
 .item-name small { display: block; color: var(--muted); font-weight: 400; }
+.item .item-way { color: var(--tone); }
 .warning { color: var(--accent); }
 .warning:empty { display: none; }
 .kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }

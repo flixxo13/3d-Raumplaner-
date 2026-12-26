@@ -38,7 +38,12 @@ Stand: 26.12.2026, Musterzimmer am Commit, der diese Zeile enthält, übrige Pr�
 | Zimmer | Erste Fassung (Pull Request 6) über einen Link: Raum, Möbel, Liste und Urteile, 8 Screenshots | PASS | Galaxy S23, 26.12.2026 |
 | Zimmer | Möbel lassen sich flüssig ziehen, nach Gefühl, ohne Messwerte | PASS | Felix, Galaxy S23, 26.12.2026 |
 | Zimmer | Nachbesserung nach diesem Test über einen Link | UNTESTED | Galaxy S23 |
+| Türen | Von Hand gerechnete Fälle zu allen vier Urteilen, fehlende Tür, zerlegte Möbel, Sofa, `npm test` | PASS | Node 22.24.0, Linux |
+| Türen | Regel gegen unabhängige Abtastung aller Kippwinkel (400 zufällige Fälle). „Passt nicht“ gegen Schnitte durch die Mitte der Kiste (800 zufällige Kisten): auch Drehen in der Tür hilft nicht, `npm test` | PASS | Node 22.24.0, Linux |
+| Türen | Dateien aus Version 1 bis 3 laden, alle Angaben bleiben, `npm test` | PASS | Node 22.24.0, Linux |
+| Türen | Türen eintragen, Fehleingabe, Teile anlegen und entfernen, Urteil in Karte und Liste, Neuladen. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 mit Touch |
+| Türen | Dasselbe über einen Link | UNTESTED | Galaxy S23 |
 
-Insgesamt 182 von 182 Tests bestanden. Typprüfung und Build ohne Fehler.
+Insgesamt 216 von 216 Tests bestanden. Typprüfung und Build ohne Fehler.
 
 Nicht geprüft: Vorleseprogramme, Safari, Firefox, ältere Geräte, Laptop mit Radeon 610M, Galaxy A55. Grau- und Weißkugel aus dem 3D-Leitfaden fehlen im Musterzimmer.

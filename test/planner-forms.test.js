@@ -13,7 +13,7 @@ const values = () => ({
     { id: 'window1', type: 'window', wall: '1', from: '150', width: '120', height: '120', sill: '0', hinge: '', opens: '', src: 'estimated' },
   ],
 });
-const wrap = (room) => ({ schemaVersion: 3, rooms: { r1: room }, items: {}, layouts: {} });
+const wrap = (room) => ({ schemaVersion: 4, rooms: { r1: room }, items: {}, layouts: {} });
 
 test('Zimmer: Eingabe ergibt einen gültigen Raum und kommt unverändert zurück', () => {
   const { room, errors } = readRoom(values(), null);

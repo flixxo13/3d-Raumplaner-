@@ -1,11 +1,11 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Datenvertrag v3",
+  "title": "Datenvertrag v4",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "rooms", "items", "layouts"],
   "properties": {
-    "schemaVersion": { "const": 3 },
+    "schemaVersion": { "const": 4 },
     "rooms": {
       "type": "object",
       "minProperties": 1,
@@ -19,6 +19,14 @@
       "additionalProperties": false,
       "patternProperties": { "^[A-Za-z][A-Za-z0-9_-]{0,39}$": { "$ref": "#/definitions/item" } }
     },
+    "access": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "house": { "$ref": "#/definitions/passageOrNone" },
+        "flat": { "$ref": "#/definitions/passageOrNone" }
+      }
+    },
     "layouts": {
       "type": "object",
       "maxProperties": 50,
@@ -27,6 +35,20 @@
     }
   },
   "definitions": {
+    "passage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["w", "h"],
+      "properties": {
+        "w": { "$ref": "#/definitions/length" },
+        "h": { "$ref": "#/definitions/length" }
+      }
+    },
+    "passageOrNone": {
+      "if": { "type": "string" },
+      "then": { "const": "none" },
+      "else": { "$ref": "#/definitions/passage" }
+    },
     "source": { "enum": ["measured", "spec", "estimated"] },
     "length": {
       "type": "object",
@@ -75,6 +97,7 @@
           }
         },
         "outlineSrc": { "$ref": "#/definitions/source" },
+        "entry": { "$ref": "#/definitions/passageOrNone" },
         "northDeg": { "$ref": "#/definitions/direction" },
         "slopes": {
           "type": "array",
@@ -141,7 +164,21 @@
         "h": { "$ref": "#/definitions/length" },
         "frontH": { "$ref": "#/definitions/length" },
         "assembled": { "enum": ["lying", "standing", "placed"] },
-        "assemblyHeight": { "$ref": "#/definitions/length" }
+        "assemblyHeight": { "$ref": "#/definitions/length" },
+        "transportParts": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["w", "d", "h"],
+            "properties": {
+              "w": { "$ref": "#/definitions/length" },
+              "d": { "$ref": "#/definitions/length" },
+              "h": { "$ref": "#/definitions/length" }
+            }
+          }
+        }
       }
     },
     "layout": {

@@ -4,6 +4,7 @@ import { sizeOf } from '../core/room.js';
 import { exampleProject } from '../data/example.js';
 import { sameContent, validateProject } from '../data/file.js';
 import { parseNumber } from '../data/form.js';
+import { describeDoors, doorsOf } from '../data/access-form.js';
 import { displayNames } from '../data/item-form.js';
 import { numberText } from '../data/room-form.js';
 import { readStored, writeStored } from '../data/storage.js';
@@ -16,6 +17,9 @@ import { fillItemForm, fillItemList } from './item-sheet.js';
 import { checkPlacement } from './planner-check.js';
 import { describePlace } from './planner-messages.js';
 import { fillRoomSheet } from './room-sheet.js';
+import { checkWay } from './transport-check.js';
+import { describeWay } from './transport-messages.js';
+import { fillDoorForm, fillWaySheet } from './transport-sheet.js';
 
 /** @typedef {import('../data/contract.js').Project} Project */
 
@@ -117,6 +121,9 @@ async function start() {
     return checked && { message: describePlace(checked.result, checked.other, project.items[planner.placements[index].itemId], checked.front), result: checked.result };
   }
 
+  /** @param {Project} project @param {string} id */
+  const wayOf = (project, id) => describeWay(checkWay(project, id), project.items[id], project);
+
   function refresh() {
     const { project, room, placements, selected } = planner;
     if (!project || !room || !sizeOf(room)) return;
@@ -136,6 +143,10 @@ async function start() {
       find('#card-name', HTMLElement).textContent = displayNames(project.items)[placements[selected].itemId];
       find('#card-reason', HTMLElement).textContent = reason;
       find('#card-advice', HTMLElement).textContent = advice;
+      const way = wayOf(project, placements[selected].itemId);
+      find('#open-way', HTMLElement).dataset.tone = way.tone;
+      find('#way-symbol', HTMLElement).textContent = way.symbol;
+      find('#way-title', HTMLElement).textContent = way.title;
       if (!position.hidden && !position.contains(document.activeElement)) fillPosition();
     }
     const busy = !sheet.hidden;
@@ -184,8 +195,10 @@ async function start() {
     openSheet('Möbel', () => fillItemList(sheetBody, Object.entries(project.items).map(([id, { w, d, h }]) => {
       const index = planner.placements.findIndex(({ itemId }) => itemId === id);
       const size = `${w ? numberText(w.cm) : '?'} × ${numberText(d.cm)} × ${numberText(h.cm)} cm`;
-      return { id, name: names[id], size, message: index < 0 ? null : judge(project, index)?.message ?? null };
+      return { id, name: names[id], size, way: wayOf(project, id), message: index < 0 ? null : judge(project, index)?.message ?? null };
     }), {
+      doors: describeDoors(doorsOf(project)),
+      onDoors: () => openDoors(openItems),
       onNew: (kind) => openSheet('Neues Möbel', () => fillItemForm(sheetBody, {
         kind, item: null, onSave: (item) => { planner.addItem(item); closeSheet(); showHint(DRAG_HINT); },
       })),
@@ -206,14 +219,33 @@ async function start() {
     }));
   }
 
-  /** @param {string} id @param {() => void} [after] */
-  function openItem(id, after) {
+  /** @param {string} id @param {() => void} [after] @param {() => void} [next] was danach zu sehen ist */
+  function openItem(id, after, next = closeSheet) {
     const item = planner.project?.items[id];
     if (!item) return;
     openSheet(displayNames(planner.project?.items ?? {})[id], () => fillItemForm(sheetBody, {
       kind: item.kind, item,
-      onSave: (next) => { planner.updateItem(id, next); after?.(); closeSheet(); },
+      onSave: (changed) => { planner.updateItem(id, changed); after?.(); next(); },
       onRemove: () => { planner.removeItem(id); closeSheet(); showHint('Gelöscht. „Rückgängig“ holt es zurück.'); },
+    }));
+  }
+
+  /** @param {() => void} after wohin es nach dem Speichern zurückgeht */
+  function openDoors(after) {
+    const { project } = planner;
+    if (!project) return;
+    openSheet('Türen auf dem Weg', () => fillDoorForm(sheetBody, project, (doors) => {
+      planner.setDoors(doors);
+      after();
+    }));
+  }
+
+  /** @param {string} id */
+  function openWay(id) {
+    const { project } = planner;
+    if (!project) return;
+    openSheet(`Weg: ${displayNames(project.items)[id]}`, () => fillWaySheet(sheetBody, project, id, {
+      onDoors: () => openDoors(() => openWay(id)), onItem: () => openItem(id, undefined, () => openWay(id)),
     }));
   }
 
@@ -369,6 +401,9 @@ async function start() {
   openPosition.addEventListener('click', () => showPosition(Boolean(position.hidden)));
   find('#open-size', HTMLButtonElement).addEventListener('click', () => {
     if (planner.selected !== null) openItem(planner.placements[planner.selected].itemId);
+  });
+  find('#open-way', HTMLButtonElement).addEventListener('click', () => {
+    if (planner.selected !== null) openWay(planner.placements[planner.selected].itemId);
   });
   find('#sheet-close', HTMLButtonElement).addEventListener('click', closeSheet);
   sheet.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !find('#sheet-close', HTMLButtonElement).hidden) closeSheet(); });

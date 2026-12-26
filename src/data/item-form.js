@@ -5,7 +5,10 @@ import { ASK_SOURCE, numberText } from './room-form.js';
  * @typedef {import('./contract.js').Item} Item
  * @typedef {import('./contract.js').Kind} Kind
  * @typedef {'name' | 'w' | 'd' | 'h' | 'frontH' | 'src' | 'assembled' | 'assemblyHeight'} ItemField
- * @typedef {Record<ItemField, string>} ItemValues
+ * @typedef {{ h: string, w: string, d: string }} PartValues Länge, Breite, Dicke
+ * @typedef {Record<ItemField, string> & { carried: string, parts: PartValues[], partsSrc: string }} ItemValues
+ *   `carried`: `whole`, `parts` oder leer, solange es niemand gesagt hat
+ * @typedef {Record<string, string>} Errors Schlüssel wie `w` oder `parts.0.h`
  */
 
 /**
@@ -32,6 +35,13 @@ const LIMITS = {
   frontH: { label: 'Höhe ohne Kopfteil oder Lehne', min: 2, max: 400 },
   assemblyHeight: { label: 'Montagehöhe', min: 30, max: 500 },
 };
+const PART_LIMITS = {
+  h: { label: 'Länge', min: 1, max: 600 },
+  w: { label: 'Breite', min: 1, max: 600 },
+  d: { label: 'Dicke', min: 1, max: 400 },
+};
+export const MAX_PARTS = 20;
+const sources = /** @type {const} */ (['measured', 'spec', 'estimated']);
 
 /** Bett und Sofa sind nur hinten hoch. @param {Kind | undefined} kind */
 export const hasLowFront = (kind) => kind === 'bed' || kind === 'sofa';
@@ -50,18 +60,19 @@ export function unusualSize(kind, d, h) {
 /** @param {Kind} kind @returns {ItemValues} */
 export function startValues(kind) {
   const { name, w, d, h, frontH, assembled } = KINDS[kind];
-  return { name, w: String(w), d: String(d), h: String(h), frontH: frontH ? String(frontH) : '', src: 'estimated', assembled, assemblyHeight: '' };
+  return { name, w: String(w), d: String(d), h: String(h), frontH: frontH ? String(frontH) : '', src: 'estimated', assembled, assemblyHeight: '',
+    carried: assembled === 'placed' ? 'whole' : '', parts: [], partsSrc: '' };
 }
 
-/** @param {ItemValues} values @param {Kind | undefined} kind @param {Item | null} base @returns {{ item: Item | null, errors: Partial<Record<ItemField, string>> }} */
+/** @param {ItemValues} values @param {Kind | undefined} kind @param {Item | null} base @returns {{ item: Item | null, errors: Errors }} */
 export function readItem(values, kind, base) {
-  /** @type {Partial<Record<ItemField, string>>} */
+  /** @type {Errors} */
   const errors = {};
   const name = values.name.trim();
   if (name === '') errors.name = 'Bitte gib dem Möbelstück einen Namen.';
   else if ([...name].length > 100) errors.name = 'Der Name darf höchstens 100 Zeichen haben.';
 
-  const chosen = (/** @type {const} */ (['measured', 'spec', 'estimated'])).find((src) => src === values.src);
+  const chosen = sources.find((src) => src === values.src);
   /** @param {'w' | 'd' | 'h' | 'frontH'} field @returns {import('./contract.js').Length} */
   const length = (field) => {
     const result = readLength(LIMITS[field], values[field]);
@@ -96,19 +107,49 @@ export function readItem(values, kind, base) {
     assemblyHeight = undefined; // Unsichtbar und veraltet, wie im Umzugs-Check.
   }
 
+  let transportParts = base?.transportParts;
+  if (values.carried === 'whole') transportParts = [];
+  else if (values.carried === 'parts') transportParts = readParts(values, base?.transportParts ?? [], errors);
+
   if (Object.keys(errors).length > 0 || !assembled) return { item: null, errors };
   return {
     errors,
-    item: { name, ...(kind ? { kind } : {}), w, d, h, ...(frontH ? { frontH } : {}), assembled, ...(assemblyHeight ? { assemblyHeight } : {}) },
+    item: { name, ...(kind ? { kind } : {}), w, d, h, ...(frontH ? { frontH } : {}), assembled, ...(assemblyHeight ? { assemblyHeight } : {}),
+      ...(transportParts ? { transportParts } : {}) },
   };
 }
 
+/** @param {ItemValues} values @param {import('./contract.js').Piece[]} before @param {Errors} errors @returns {import('./contract.js').Piece[]} */
+function readParts({ parts, partsSrc }, before, errors) {
+  const chosen = sources.find((src) => src === partsSrc);
+  if (parts.length === 0) errors.carried = 'Trag mindestens das größte Teil ein.';
+  return parts.map((part, i) => {
+    /** @param {'w' | 'd' | 'h'} side @returns {import('./contract.js').Length} */
+    const length = (side) => {
+      const result = readLength(PART_LIMITS[side], part[side]);
+      if ('error' in result) {
+        errors[`parts.${i}.${side}`] = result.error;
+        return { cm: NaN, src: 'estimated' };
+      }
+      const old = before[i]?.[side];
+      const src = chosen ?? (old?.cm === result.cm ? old.src : undefined);
+      if (!src) errors.partsSrc = ASK_SOURCE;
+      return { cm: result.cm, src: src ?? 'estimated' };
+    };
+    return { w: length('w'), d: length('d'), h: length('h') };
+  });
+}
+
 /** Gegenstück zu readItem. @param {Item} item @returns {ItemValues} */
-export function toItemValues({ name, w, d, h, frontH, assembled, assemblyHeight }) {
+export function toItemValues({ name, w, d, h, frontH, assembled, assemblyHeight, transportParts }) {
   const same = d.src === h.src && (!w || w.src === d.src) && (!frontH || frontH.src === d.src);
+  const partSources = new Set((transportParts ?? []).flatMap((part) => [part.w.src, part.d.src, part.h.src]));
   return {
     name, w: w ? numberText(w.cm) : '', d: numberText(d.cm), h: numberText(h.cm), frontH: frontH ? numberText(frontH.cm) : '',
     src: same ? d.src : '', assembled, assemblyHeight: assemblyHeight ? numberText(assemblyHeight.cm) : '',
+    carried: transportParts ? (transportParts.length ? 'parts' : 'whole') : '',
+    parts: (transportParts ?? []).map((part) => ({ h: numberText(part.h.cm), w: numberText(part.w.cm), d: numberText(part.d.cm) })),
+    partsSrc: partSources.size === 1 ? [...partSources][0] : '',
   };
 }
 

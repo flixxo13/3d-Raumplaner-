@@ -2,7 +2,7 @@
 
 Prüft, ob sich ein Schrank unter einer flachen Decke aufbauen lässt. Das Urteil berücksichtigt, wie sicher die Maße sind.
 
-**Stand:** Der Umzugs-Check prüft die Höhe unter einer flachen Decke. „Eigenes Zimmer in 3D“ (`raum.html`) prüft ein Möbel an seiner Stelle: Dachschräge, Aufrichten, Türen, Wände und andere Möbel. Beide Seiten teilen sich ein Projekt, das sich als Datei speichern und laden lässt. Dazu gibt es ein festes Musterzimmer in 3D (`zimmer.html`).
+**Stand:** Der Umzugs-Check prüft die Höhe unter einer flachen Decke. „Eigenes Zimmer in 3D“ (`raum.html`) prüft ein Möbel an seiner Stelle: Dachschräge, Aufrichten, Türen, Wände und andere Möbel. Dazu prüft sie, ob es durch Haustür, Wohnungstür und Zimmertür kommt. Beide Seiten teilen sich ein Projekt, das sich als Datei speichern und laden lässt. Dazu gibt es ein festes Musterzimmer in 3D (`zimmer.html`).
 
 ## Befehle
 
@@ -28,4 +28,4 @@ Node 22.24.0, siehe `.node-version`.
 | `src/view3d` | 3D-Ansicht, einziger Ort mit Three.js |
 | `src/ui` | Seite und Texte |
 
-Weiter: [Eigenes Zimmer](docs/EIGENES_ZIMMER.md) · [Musterzimmer](docs/MUSTERZIMMER.md) · [Datenvertrag](docs/DATENVERTRAG_V3.md) · [Testergebnisse](TESTS.md) · [Fremde Bestandteile](ASSETS.md)
+Weiter: [Eigenes Zimmer](docs/EIGENES_ZIMMER.md) · [Musterzimmer](docs/MUSTERZIMMER.md) · [Datenvertrag](docs/DATENVERTRAG_V4.md) · [Testergebnisse](TESTS.md) · [Fremde Bestandteile](ASSETS.md)
