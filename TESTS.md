@@ -56,7 +56,12 @@ Stand: 26.12.2026, Musterzimmer am Commit, der diese Zeile enthält, übrige Pr�
 | L-Form, Heizkörper | L eingeben, Heizkörper unter dem Fenster und an der inneren Wand, beides in 2D und 3D ziehen, Schrank davor, Schräge, Neuladen. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 mit Touch |
 | L-Form, Heizkörper | Heizkörper zehnmal ein- und ausgebaut: belegter Grafikspeicher bleibt gleich | PASS | Chromium, Linux |
 | L-Form, Heizkörper | Dasselbe über einen Link | UNTESTED | Galaxy S23 |
+| Licht | Himmelslicht wie im Musterzimmer (bis 12 % Abweichung), alle vier Wände gleich, zwei Fenster, Rollo, L-Form, Schräge, gedrehte Möbel, Himmelsrichtung, `npm test` | PASS | Node 22.24.0, Linux |
+| Licht | Uhrzeit, Rollo, Lampe, Himmelsrichtung samt Neuladen, Zimmer ohne Fenster, L-Form mit Schräge, Schrank und Fenster mit Touch ziehen, Grafikverlust. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 mit Touch |
+| Licht | Heizkörper zehnmal ein- und ausgebaut: belegter Grafikspeicher bleibt gleich. In Ruhe wird nichts gezeichnet | PASS | Chromium, Linux |
+| Licht | Musterzimmer nach dem Umbau des gemeinsamen Codes: Bild auf den Bildpunkt gleich | PASS | Chromium, Linux |
+| Licht | Aussehen und flüssiges Ziehen über einen Link | UNTESTED | Galaxy S23 |
 
-Insgesamt 265 von 265 Tests bestanden. Typprüfung und Build ohne Fehler.
+Insgesamt 284 von 284 Tests bestanden. Typprüfung und Build ohne Fehler.
 
 Nicht geprüft: Vorleseprogramme, Safari, Firefox, ältere Geräte, Laptop mit Radeon 610M, Galaxy A55. Grau- und Weißkugel aus dem 3D-Leitfaden fehlen im Musterzimmer.

@@ -1,6 +1,5 @@
 import {
-  ACESFilmicToneMapping, BackSide, BoxGeometry, Color, DirectionalLight, Mesh, MeshBasicMaterial, PCFShadowMap,
-  PerspectiveCamera, PMREMGenerator, PlaneGeometry, Scene, Vector3, WebGLRenderer,
+  ACESFilmicToneMapping, Color, DirectionalLight, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { exposureFor, resolveLight } from '../core/daylight.js';
@@ -10,6 +9,7 @@ import { DAY, ROOM, instantAt } from '../data/showroom.js';
 import { createLightMap } from './light-map.js';
 import { createMaterials } from './materials.js';
 import { createRoomModel, lightScene, roundFaces } from './room-model.js';
+import { tintSurroundings, windowEnvironment } from './sky.js';
 import { toScene } from './units.js';
 
 /**
@@ -28,23 +28,6 @@ const [ROOM_W, ROOM_H, ROOM_D] = toScene(ROOM.size);
 const CENTER = new Vector3(ROOM_W / 2, 0.85, ROOM_D / 2);
 /** Blickrichtung beim Start: von links vorn auf Fenster, Bett und Schrank. */
 const START_DIRECTION = new Vector3(-0.5, 0.62, 0.92).normalize();
-
-/** Neutrale Umgebung für Glanz: dunkler Raum mit hellem Fenster. @param {WebGLRenderer} renderer */
-function windowEnvironment(renderer) {
-  const scene = new Scene();
-  const room = new Mesh(new BoxGeometry(4, 2.5, 3.5), new MeshBasicMaterial({ color: new Color(0.16, 0.15, 0.14), side: BackSide }));
-  const pane = new Mesh(new PlaneGeometry(1.7, 1.4), new MeshBasicMaterial({ color: new Color(1, 1, 1) }));
-  pane.position.set(0, 0.3, -1.74);
-  scene.add(room, pane);
-  const generator = new PMREMGenerator(renderer);
-  const target = generator.fromScene(scene, 0.03);
-  generator.dispose();
-  for (const mesh of [room, pane]) {
-    mesh.geometry.dispose();
-    mesh.material.dispose();
-  }
-  return target;
-}
 
 /** @param {HTMLCanvasElement} canvas @param {() => void} onChange die Ansicht muss neu gezeichnet werden */
 export function createView(canvas, onChange) {
@@ -132,21 +115,17 @@ export function createView(canvas, onChange) {
     renderer.shadowMap.needsUpdate = true;
 
     renderer.toneMappingExposure = exposureFor(mean);
-    const { sky, view } = light;
+    const { sky } = light;
     scene.environmentIntensity = 0.55 * sky[1] * (1 - 0.95 * blind);
     materials.shade.emissiveIntensity = lampOn ? 0.17 : 0;
     const { outside, blind: cloth, cut } = model.materials;
-    outside.uniforms.sky.value.setRGB(view[0] * 0.75, view[1] * 0.92, view[2] * 1.15);
-    outside.uniforms.low.value.setRGB(view[0] + light.sun[0] * 0.05, view[1] + light.sun[1] * 0.05, view[2] + light.sun[2] * 0.05);
     // Durch den Stoff scheint etwas Tageslicht, mit einem Hauch seiner Farbe.
     const onCloth = Math.max(0, -direction[1]) * (direction[2] > 0 ? 1 : 0);
     const [r, g, b] = [1, 0.93, 0.8].map((tint, k) =>
       tint * 0.75 * BLIND_TRANSMISSION * (sky[k] + (light.sun[k] * onCloth) / Math.PI));
     cloth.emissive.setRGB(r, g, b);
 
-    const day = Math.min(1, light.sky[1]);
-    background.setRGB(0.012 + 0.5 * day, 0.014 + 0.47 * day, 0.019 + 0.43 * day);
-    cut.color.setRGB(0.05 + 0.8 * day, 0.05 + 0.78 * day, 0.055 + 0.74 * day);
+    tintSurroundings(light, { outside, background, cut });
   }
 
   /** @param {Quality} quality */

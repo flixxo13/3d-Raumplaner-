@@ -1,9 +1,12 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CircleGeometry, ExtrudeGeometry, Group, LineBasicMaterial, LineSegments,
-  Matrix4, Mesh, Path, Shape, ShapeGeometry, Sprite, Vector3,
+  BoxGeometry, BufferAttribute, BufferGeometry, CircleGeometry, CylinderGeometry, ExtrudeGeometry, Group, LineBasicMaterial, LineSegments,
+  Matrix4, Mesh, Path, PlaneGeometry, Shape, ShapeGeometry, Sprite, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bottomOf, ceilingFaces, faceEdges, innerWalls, lowestAt, nominalPlanes, outlineOf, planeAt, wallFrame, wallTop, wallsOf } from '../core/room.js';
+import { FRAME_FRONT_CM, GLASS_CM, faceKeys } from '../core/room-light.js';
+import { lampSpots, radiatorKey } from './planner-light-scene.js';
+import { bindLight, mergeBindings } from './room-light-map.js';
 import { toScene } from './units.js';
 
 /**
@@ -46,8 +49,9 @@ function outlineShape(size, grow) {
  * Wandkörper mit Löchern für Türen und Fenster.
  * @param {[number, number][]} top @param {number} length @param {Opening[]} openings
  * @param {number} before @param {number} after So weit reicht er über Anfang und Ende hinaus
+ * @param {number} [raise] So viel höher wird er, ohne dass sich die Löcher ändern
  */
-function wallGeometry(top, length, openings, before, after) {
+function wallGeometry(top, length, openings, before, after, raise = 0) {
   const highest = (/** @type {number} */ s) => {
     const i = Math.max(1, top.findIndex(([at]) => at >= s));
     const [[s0, z0], [s1, z1]] = [top[i - 1], top[i]];
@@ -75,9 +79,9 @@ function wallGeometry(top, length, openings, before, after) {
     }
   }
   shape.lineTo((length + after) / 100, 0);
-  shape.lineTo((length + after) / 100, top[top.length - 1][1] / 100);
-  for (const [s, z] of [...top].reverse()) shape.lineTo(Math.min(length + after, Math.max(-before, s)) / 100, z / 100);
-  shape.lineTo(-before / 100, top[0][1] / 100);
+  shape.lineTo((length + after) / 100, (top[top.length - 1][1] + raise) / 100);
+  for (const [s, z] of [...top].reverse()) shape.lineTo(Math.min(length + after, Math.max(-before, s)) / 100, (z + raise) / 100);
+  shape.lineTo(-before / 100, (top[0][1] + raise) / 100);
   shape.closePath();
   shape.holes = holes;
   return new ExtrudeGeometry(shape, { depth: WALL_CM / 100, bevelEnabled: false }).translate(0, 0, -WALL_CM / 100);
@@ -85,7 +89,7 @@ function wallGeometry(top, length, openings, before, after) {
 
 /** @param {Room} room @param {Size} size @param {Materials} materials */
 export function createPlannerRoom(room, size, materials) {
-  const { looks, cut, sky, swing } = materials;
+  const { looks, cut, swing } = materials;
   const root = new Group();
   // Von oben verdeckt die Wand ihre Türen und Fenster. Dort zeigen farbige Streifen wie im Grundriss, wo sie sind.
   const marks = new Group();
@@ -109,8 +113,22 @@ export function createPlannerRoom(room, size, materials) {
   const position = floor.getAttribute('position');
   const uv = floor.getAttribute('uv');
   for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i), position.getZ(i)); // Texturen rechnen in Metern.
+  bindLight(floor, faceKeys.floor);
   add(root, floor, looks.floor);
   add(root, new ExtrudeGeometry(outlineShape(size, WALL_CM), { depth: 0.14, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, -0.005, 0), cut);
+
+  // Körper, die nur Schatten werfen. Ohne sie schiene die Sonne durch ausgeblendete Wände.
+  /** @type {BufferGeometry[]} */
+  const bodies = [];
+  /** @param {BufferGeometry} geometry wird verbraucht @param {Matrix4} [matrix] */
+  const cast = (geometry, matrix) => {
+    const plain = new BufferGeometry();
+    plain.setAttribute('position', (geometry.index ? geometry.toNonIndexed() : geometry).getAttribute('position').clone());
+    geometry.dispose();
+    bodies.push(matrix ? plain.applyMatrix4(matrix) : plain);
+  };
+  /** Bewegliche Teile der Rollos: Stoff, Fallstab und Schatten. @type {{ cloth: Mesh, rod: Mesh, caster: Mesh, top: number, drop: number }[]} */
+  const blinds = [];
 
   const inner = innerWalls(size);
   const walls = wallsOf(size).map((wall) => {
@@ -124,20 +142,33 @@ export function createPlannerRoom(room, size, materials) {
     group.matrixAutoUpdate = false;
     root.add(group);
 
+    const place = new Matrix4();
+    /** Teile an der Wand bekommen ihr Licht von der Wand, wenn nichts anderes gilt. @param {BufferGeometry} geometry @param {import('./room-light-map.js').KeyFor} [keyFor] */
+    const lit = (geometry, keyFor = () => faceKeys.wall(wall)) => {
+      // Zugeordnet wird im Zimmer, gezeichnet an der Wand.
+      geometry.applyMatrix4(group.matrix);
+      bindLight(geometry, keyFor);
+      return geometry.applyMatrix4(place.copy(group.matrix).invert());
+    };
+    /** Alles Weiße an dieser Wand, zusammen ein Zeichenaufruf. @type {BufferGeometry[]} */
+    const white = [];
     const attached = openings.filter((opening) => opening.wall === wall);
     const own = attached.filter(({ type }) => type !== 'radiator');
     const [before, after] = [wall === inner[1], wall === inner[0]].map((atInner) => (atInner ? -INNER_GAP_CM : WALL_CM));
-    add(group, wallGeometry(wallTop(size, planes, wall), length, own, before, after), [looks.wall, cut]);
+    const top = wallTop(size, planes, wall);
+    add(group, lit(wallGeometry(top, length, own, before, after)), [looks.wall, cut]);
+    cast(wallGeometry(top, length, own.filter(({ type }) => type === 'window'), before, after, 10), group.matrix);
 
     // Fußleiste zwischen den Türen
     let from = 0;
     const doors = own.filter((opening) => bottomOf(opening) < 7).sort((a, b) => a.from.cm - b.from.cm);
     for (const [left, right] of [...doors.map((door) => [door.from.cm, door.from.cm + door.width.cm]), [length, length]]) {
-      if (left - from > 1) add(group, boxIn([from, 0, 0], [left, 6, 1.2]), looks.white);
+      if (left - from > 1) white.push(lit(boxIn([from, 0, 0], [left, 6, 1.2])));
       from = right;
     }
 
-    for (const opening of own) {
+    for (const [id, opening] of Object.entries(room.openings)) {
+      if (opening.wall !== wall || opening.type === 'radiator') continue;
       const [x0, x1] = [opening.from.cm, opening.from.cm + opening.width.cm];
       const z0 = bottomOf(opening);
       const z1 = z0 + opening.height.cm;
@@ -146,14 +177,14 @@ export function createPlannerRoom(room, size, materials) {
       strip.applyMatrix4(group.matrix);
       marks.add(strip);
       if (opening.type === 'door') {
-        add(group, boxIn([x0, 0.5, -6], [x1, z1, -2]), looks.white);
+        white.push(lit(boxIn([x0, 0.5, -6], [x1, z1, -2])));
         for (const bar of [[[x0 - 5, 0, 0], [x0, z1 + 5, 1.4]], [[x1, 0, 0], [x1 + 5, z1 + 5, 1.4]], [[x0, z1, 0], [x1, z1 + 5, 1.4]]]) {
-          add(group, boxIn(bar[0], bar[1]), looks.white);
+          white.push(lit(boxIn(bar[0], bar[1])));
         }
         const grip = opening.hinge === 'start' ? x1 - 8 : x0 + 8;
         const inner = opening.hinge === 'start' ? grip - 11 : grip + 11;
-        add(group, boxIn([Math.min(grip, inner), 104, 1.5], [Math.max(grip, inner), 106, 3]), looks.metal);
-        add(group, boxIn([grip - 1, 104, -2], [grip + 1, 106, 3]), looks.metal);
+        add(group, lit(boxIn([Math.min(grip, inner), 104, 1.5], [Math.max(grip, inner), 106, 3])), looks.metal);
+        add(group, lit(boxIn([grip - 1, 104, -2], [grip + 1, 106, 3])), looks.metal);
         // Viertelkreis am Boden: Hier schwenkt die Tür. Er bleibt sichtbar, auch wenn die Wand ausgeblendet ist.
         const inside = opening.opens === 'in';
         const quarter = opening.hinge === 'start' ? (inside ? 0 : -Math.PI / 2) : (inside ? Math.PI / 2 : Math.PI);
@@ -164,19 +195,67 @@ export function createPlannerRoom(room, size, materials) {
         zone.renderOrder = 2;
         root.add(zone);
       } else {
-        add(group, boxIn([x0, z0, -WALL_CM + 1], [x1, z1, -WALL_CM + 1.5]), sky);
-        const middle = (x0 + x1) / 2;
-        const sashes = opening.width.cm > 90 ? [[[middle - 4, z0, -11], [middle + 4, z1, -6]]] : [];
-        for (const bar of [
-          [[x0, z0, -11], [x0 + 6, z1, -6]], [[x1 - 6, z0, -11], [x1, z1, -6]],
-          [[x0 + 6, z0, -11], [x1 - 6, z0 + 6, -6]], [[x0 + 6, z1 - 6, -11], [x1 - 6, z1, -6]], ...sashes,
-        ]) add(group, boxIn(bar[0], bar[1]), looks.white);
-        if (z0 > 10) add(group, boxIn([x0 - 4, z0 - 2.5, -6], [x1 + 4, z0, 4]), looks.white);
+        addWindow(id, x0, x1, z0, z1);
       }
     }
 
-    for (const opening of attached) {
-      if (opening.type !== 'radiator') continue;
+    /** @param {string} id @param {number} x0 @param {number} x1 @param {number} z0 @param {number} z1 */
+    function addWindow(id, x0, x1, z0, z1) {
+      const wallAxis = inward[0] ? 0 : 1;
+      const facing = /** @type {1 | -1} */ (inward[wallAxis]);
+      const front = faceKeys.window(id, wallAxis, facing);
+      /** Rahmen und Laibung: was ins Zimmer oder nach draußen zeigt, bekommt das Licht des Rahmens. @type {import('./room-light-map.js').KeyFor} */
+      const keyFor = (axis, sign) => (axis === wallAxis ? front : faceKeys.window(id, axis, sign));
+
+      const pane = new Mesh(new PlaneGeometry((x1 - x0) / 100, (z1 - z0) / 100).translate((x0 + x1) / 200, (z0 + z1) / 200, -GLASS_CM / 100), materials.outside);
+      group.add(pane);
+      // Laibung als dünne Platten im Loch der Wand
+      for (const [min, max] of [
+        [[x0, z0, -GLASS_CM], [x0 + 0.2, z1, 0]], [[x1 - 0.2, z0, -GLASS_CM], [x1, z1, 0]],
+        [[x0, z0, -GLASS_CM], [x1, z0 + 0.2, 0]], [[x0, z1 - 0.2, -GLASS_CM], [x1, z1, 0]],
+      ]) add(group, lit(boxIn(min, max), keyFor), looks.wall);
+
+      const middle = (x0 + x1) / 2;
+      const frontAt = -FRAME_FRONT_CM;
+      const sash = x1 - x0 > 90 ? [[[middle - 4, z0, -11], [middle + 4, z1, frontAt]]] : [];
+      for (const [min, max] of [
+        [[x0, z0, -11], [x0 + 6, z1, frontAt]], [[x1 - 6, z0, -11], [x1, z1, frontAt]],
+        [[x0 + 6, z0, -11], [x1 - 6, z0 + 6, frontAt]], [[x0 + 6, z1 - 6, -11], [x1 - 6, z1, frontAt]], ...sash,
+      ]) {
+        white.push(lit(boxIn(min, max), keyFor));
+        cast(boxIn(min, max), group.matrix);
+      }
+      if (z0 > 10) {
+        white.push(lit(boxIn([x0 - 4, z0 - 2.5, -6], [x1 + 4, z0 + 0.4, 4]), (axis) => (axis === 2 ? faceKeys.window(id, 2, 1) : faceKeys.wall(wall))));
+      }
+
+      // Rollo: Kassette oben, Stoff und Fallstab fahren herunter.
+      const [clothTop, drop] = [z1 - 5, Math.max(1, z1 - z0 - 6)];
+      white.push(lit(boxIn([x0 + 0.5, z1 - 5.5, -5.5], [x1 - 0.5, z1 - 0.3, -0.5]), () => front));
+      const width = x1 - x0 - 2;
+      const shape = new PlaneGeometry(width / 100, drop / 100).translate(middle / 100, (clothTop - drop / 2) / 100, -0.03);
+      const uv = shape.getAttribute('uv');
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * width) / 100, (uv.getY(i) * drop) / 100);
+      // Der Ursprung liegt danach an der Oberkante, damit der Stoff von dort aus wächst.
+      const cloth = add(group, lit(shape, () => front).translate(0, -clothTop / 100, 0), materials.blind);
+      cloth.position.y = clothTop / 100;
+      const rod = add(group, lit(boxIn([x0 + 1, -1.2, -3.7], [x1 - 1, 1.2, -2.3]), () => front), looks.white);
+      const caster = new Mesh(boxIn([x0, -1, -3.5], [x1, 0, -2.5]), materials.shell);
+      caster.castShadow = true;
+      caster.position.y = z1 / 100;
+      const holder = new Group(); // Bleibt auch dann, wenn die Wand ausgeblendet ist.
+      holder.applyMatrix4(group.matrix);
+      holder.add(caster);
+      root.add(holder);
+      blinds.push({ cloth, rod, caster, top: clothTop, drop });
+    }
+    if (white.length) {
+      add(group, mergeBindings(mergeGeometries(white), white), looks.white);
+      for (const geometry of white) geometry.dispose();
+    }
+
+    for (const [id, opening] of Object.entries(room.openings)) {
+      if (opening.wall !== wall || opening.type !== 'radiator') continue;
       // Er steht im Zimmer und bleibt wie ein Möbel zu sehen, auch wenn seine Wand ausgeblendet ist.
       const [x0, x1] = [opening.from.cm, opening.from.cm + opening.width.cm];
       const [z0, z1] = [opening.sill.cm, opening.sill.cm + opening.height.cm];
@@ -187,11 +266,12 @@ export function createPlannerRoom(room, size, materials) {
       const ribs = Math.max(2, Math.round((x1 - x0) / 7));
       const step = (x1 - x0) / ribs;
       for (let i = 0; i < ribs; i++) parts.push(boxIn([x0 + (i + 0.2) * step, z0 + 2, deep - 1], [x0 + (i + 0.8) * step, z1 - 2, deep]));
-      const body = new Mesh(mergeGeometries(parts), looks.white);
+      const whole = mergeGeometries(parts).applyMatrix4(group.matrix);
+      const body = new Mesh(bindLight(whole, (axis, sign) => faceKeys.item(radiatorKey(id), 0, axis, sign)), looks.white);
       parts.forEach((part) => part.dispose());
       const warm = new Mesh(boxIn([x0, z1, back], [x1, z1 + 0.6, deep]), materials.radiatorMark);
       body.castShadow = body.receiveShadow = true;
-      for (const mesh of [body, warm]) mesh.applyMatrix4(group.matrix);
+      warm.applyMatrix4(group.matrix);
       root.add(body);
       marks.add(warm);
     }
@@ -218,7 +298,9 @@ export function createPlannerRoom(room, size, materials) {
     const points = corners.slice(2).flatMap((_, i) => [corners[0], corners[i + 1], corners[i + 2]]);
     geometry.setAttribute('position', new BufferAttribute(new Float32Array(points.flatMap((point) => point.toArray())), 3));
     geometry.computeVertexNormals();
-    add(root, geometry, looks.ceiling);
+    const index = planes.indexOf(plane);
+    add(root, bindLight(geometry, () => faceKeys.ceiling(index)), looks.ceiling);
+    cast(geometry.clone());
     if (plane.kx || plane.ky) {
       // Schrägen bleiben von oben als Schleier zu sehen, sonst wüsste man nicht, wo es niedrig wird.
       const veil = new Mesh(geometry, materials.veil);
@@ -231,17 +313,50 @@ export function createPlannerRoom(room, size, materials) {
     const polygons = faces.flatMap((face) => (face.plane === plane ? [face.polygon] : []));
     for (const edge of faceEdges(size, polygons)) for (const [x, y] of edge) edges.push(...toScene([x, y, planeAt(plane, x, y)]));
   }
-  const lineMaterial = new LineBasicMaterial({ color: 0xf2c879, transparent: true, opacity: 0.8 });
+  const lineMaterial = new LineBasicMaterial({ color: 0xf2c879, transparent: true, opacity: 0.8, toneMapped: false });
   const lines = new BufferGeometry();
   lines.setAttribute('position', new BufferAttribute(new Float32Array(edges), 3));
   root.add(new LineSegments(lines, lineMaterial));
 
+  const shell = new Mesh(mergeGeometries(bodies), materials.shell);
+  shell.castShadow = true;
+  root.add(shell);
+  for (const geometry of bodies) geometry.dispose();
+
+  // Deckenlampen, in der Aufsicht ausgeblendet.
+  const lamps = new Group();
+  for (const spot of lampSpots(room, size)) {
+    const above = lowestAt(planes, spot[0], spot[1]) - spot[2];
+    for (const [geometry, material] of /** @type {[BufferGeometry, import('three').Material][]} */ ([
+      [new CylinderGeometry(0.17, 0.21, 0.2, 40), materials.shade],
+      [new CylinderGeometry(0.006, 0.006, above / 100, 8).translate(0, above / 200, 0), looks.metal],
+    ])) add(lamps, bindLight(geometry.translate(...toScene(spot)), () => 'lamp'), material);
+  }
+  root.add(lamps);
+
   return {
     root,
+    /** @param {number} blind 0 offen, 1 zu */
+    setBlind(blind) {
+      for (const { cloth, rod, caster, top, drop } of blinds) {
+        const share = Math.max(0.02, blind);
+        cloth.scale.y = share;
+        rod.position.y = (top - share * drop) / 100;
+        caster.scale.y = Math.max(0.001, blind * (drop + 6));
+      }
+    },
+    /** Alles, was sein Licht aus der Lichtkarte bekommt. @returns {BufferGeometry[]} */
+    get litGeometries() {
+      /** @type {BufferGeometry[]} */
+      const lit = [];
+      root.traverse((node) => { if (node instanceof Mesh && node.geometry.userData.light) lit.push(node.geometry); });
+      return lit;
+    },
     /** Blendet Wände aus, die zwischen Kamera und Zimmer stehen. @param {Vector3} camera @param {boolean} fromAbove */
     cutAway(camera, fromAbove) {
       for (const { group, inside, origin } of walls) group.visible = camera.clone().sub(origin).dot(inside) > 0;
       marks.visible = fromAbove;
+      lamps.visible = !fromAbove;
     },
     /** Welche Wände sind gerade ausgeblendet? */
     get hidden() { return walls.map(({ group }) => !group.visible); },

@@ -3,10 +3,12 @@ import {
   SRGBColorSpace, ShaderMaterial, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BLOCK_FACES, FACE_AXES, FRAME_CM, FRAME_FACE, sideIndex } from '../core/light-field.js';
+import { BLOCK_FACES, FRAME_CM, FRAME_FACE } from '../core/light-field.js';
+import { FACE_AXES, sideIndex } from '../core/light-grid.js';
 import { ALBEDO, CONTACTS, LAMP_AT, PIECES, ROOM } from '../data/showroom.js';
 import { mapGeometry } from './light-map.js';
 import { shapeFor } from './shapes.js';
+import { outsideMaterial } from './sky.js';
 import { blindTexture } from './textures.js';
 import { toScene } from './units.js';
 
@@ -75,7 +77,7 @@ function wallCuts() {
   });
 }
 
-/** Rechteckige Innenfläche. @param {import('../core/light-field.js').Face} face @param {[number, number]} min @param {[number, number]} max */
+/** Rechteckige Innenfläche. @param {import('../core/light-grid.js').Face} face @param {[number, number]} min @param {[number, number]} max */
 function panel(face, min, max) {
   const [a, b] = FACE_AXES[face.axis];
   // Etwas Überstand: Sonst blitzen an den Stößen einzelne Bildpunkte durch.
@@ -157,36 +159,7 @@ function contactShadows(wall) {
 /** Himmel und Horizont, nur durch das Fenster zu sehen. */
 function outside() {
   const { x0, x1, z0, z1, depth } = ROOM.window;
-  const material = new ShaderMaterial({
-    uniforms: { sky: { value: new Color() }, low: { value: new Color() } },
-    vertexShader: /* glsl */`
-      varying vec3 vWorld;
-      void main() {
-        vec4 world = modelMatrix * vec4(position, 1.0);
-        vWorld = world.xyz;
-        gl_Position = projectionMatrix * viewMatrix * world;
-      }`,
-    fragmentShader: /* glsl */`
-      uniform vec3 sky;
-      uniform vec3 low;
-      varying vec3 vWorld;
-      void main() {
-        vec3 ray = normalize(vWorld - cameraPosition);
-        float along = atan(ray.x, -ray.z);
-        float hills = 0.03 + 0.012 * sin(along * 5.0 + 1.0) + 0.007 * sin(along * 13.0) + 0.003 * sin(along * 61.0);
-        float trees = -0.03 + 0.018 * sin(along * 9.0 + 2.0) + 0.012 * abs(sin(along * 37.0)) + 0.006 * abs(sin(along * 83.0));
-        vec3 color = mix(low, sky, smoothstep(0.0, 0.55, ray.y));
-        float edge = fwidth(ray.y) + 0.0015;
-        vec3 light = mix(vec3(dot(sky, vec3(0.3, 0.5, 0.2))), sky, 0.4);
-        color = mix(light * vec3(0.3, 0.34, 0.36), color, smoothstep(hills - edge, hills + edge, ray.y));
-        vec3 meadow = light * mix(vec3(0.34, 0.36, 0.3), vec3(0.25, 0.27, 0.21), smoothstep(-0.05, -0.7, ray.y));
-        vec3 ground = mix(meadow, light * vec3(0.12, 0.15, 0.11), smoothstep(-0.06, -0.045, ray.y));
-        color = mix(ground, color, smoothstep(trees - edge, trees + edge, ray.y));
-        gl_FragColor = vec4(color * 0.6, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  });
+  const material = outsideMaterial();
   const plane = new PlaneGeometry((x1 - x0) / 100, (z1 - z0) / 100);
   const mesh = new Mesh(plane, material);
   mesh.position.set(...toScene([(x0 + x1) / 2, -depth, (z0 + z1) / 2]));

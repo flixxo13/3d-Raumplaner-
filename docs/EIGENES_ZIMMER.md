@@ -63,4 +63,13 @@ Neuer Heizkörper 100 × 60 cm, 10 cm über dem Boden, bis 15 cm ab der Wand, oh
 
 ## Licht
 
-Einfaches, gleichmäßiges Licht mit Schatten der Möbel. Die Lichtrechnung des Musterzimmers kennt bisher nur ein Fenster und keine Schrägen.
+Unten auf „Licht“ tippen: Uhrzeit, Rollo, Lampe und wohin das erste Fenster zeigt. Fehlt diese Angabe, gilt Südwesten als Annahme. Sie steht als `northDeg` im Projekt, Uhrzeit, Rollo und Lampe werden nicht gespeichert. Rollo und Lampe gelten für alle Fenster und Lampen zugleich.
+
+| Teil | Umsetzung |
+|---|---|
+| Sonne | wie im Musterzimmer: 21. April, Mitte Deutschlands, immer klar. Scharfer Schatten der Grafikkarte |
+| Himmel, Lampe, Rückwürfe | `src/core/room-light.js`, dasselbe Verfahren wie im Musterzimmer, aber für L-Form, Schrägen, beliebige Fenster und gedrehte Möbel. Gemeinsamer Unterbau: `src/core/light-grid.js` |
+| Ablauf | Gerechnet wird in einem eigenen Prozess (`src/view3d/light-worker.js`). Beim Ziehen gröber, nach dem Loslassen genau. Bis neues Licht da ist, bleibt das alte zu sehen |
+| Große Zimmer | gröbere Lichtfelder statt mehr |
+
+**Vereinfacht:** Die Deckenlampe ist nur gedacht, sie zählt bei keinem Urteil. Im L hängt in jedem Arm eine. Ohne Fenster leuchtet sie immer. Möbel sind in der Rechnung Quader, Türen sind zu. Möbelseiten dicht an einer Wand sind heller als in echt, weil man sie durch ausgeblendete Wände sieht.

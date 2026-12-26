@@ -37,7 +37,7 @@ button, .chip {
   font-weight: 600;
   touch-action: manipulation;
 }
-button:focus-visible, .chip:focus-visible, .input input:focus-visible, .choices input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+button:focus-visible, .chip:focus-visible, #time:focus-visible, select:focus-visible, .input input:focus-visible, .choices input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
 .primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .chip {
   position: fixed;
@@ -84,7 +84,6 @@ button:focus-visible, .chip:focus-visible, .input input:focus-visible, .choices 
 }
 #bar, .buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
 #bar button, .buttons button { padding: 0 0.25rem; white-space: nowrap; }
-#bar { grid-template-columns: repeat(2, 1fr); }
 .card { padding: 0.75rem; }
 #card { border-left: 5px solid var(--tone); }
 .card-head { display: flex; align-items: center; gap: 0.625rem; }
@@ -118,6 +117,16 @@ button:focus-visible, .chip:focus-visible, .input input:focus-visible, .choices 
 .door-head { display: flex; align-items: center; gap: 0.625rem; }
 #position { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; padding-bottom: 0.625rem; }
 #position .field { margin: 0; }
+
+/* Licht: Uhrzeit, Rollo, Lampe und wohin das Fenster zeigt. */
+#light .card-title { align-items: baseline; font-weight: 600; }
+#light output { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+#light .buttons { grid-template-columns: 1fr 1fr; }
+#time { display: block; width: 100%; height: 2.75rem; margin: 0; accent-color: var(--accent); touch-action: none; }
+button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+#facing { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.5rem; }
+#facing label { font-size: 0.9375rem; }
+#facing select { min-height: 2.75rem; padding: 0 0.5rem; border: 1px solid var(--line); border-radius: 0.625rem; background: var(--raised); color: inherit; font: inherit; }
 
 /* Wand, Tür, Fenster, Schräge: niedrig halten, damit der Raum darüber sichtbar bleibt. */
 .quiet { border-color: transparent; color: var(--error); font-weight: 400; }

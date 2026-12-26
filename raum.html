@@ -26,7 +26,25 @@
     <nav id="bar" aria-label="Zimmer" hidden>
       <button type="button" id="open-items">Möbel</button>
       <button type="button" id="open-room">Raum</button>
+      <button type="button" id="open-light">Licht</button>
     </nav>
+
+    <section id="light" class="card" aria-label="Licht" hidden>
+      <div class="card-head">
+        <div class="card-title"><label for="time">Uhrzeit</label><output id="time-text" for="time"></output></div>
+        <button type="button" id="light-close" class="card-close" aria-label="Licht schließen">✕</button>
+      </div>
+      <input id="time" type="range" step="5">
+      <div class="buttons">
+        <button type="button" id="blind" aria-pressed="false">Rollo zu</button>
+        <button type="button" id="lamp" aria-pressed="false">Lampe an</button>
+      </div>
+      <div id="facing">
+        <label for="facing-choice" id="facing-text"></label>
+        <select id="facing-choice"></select>
+      </div>
+      <p id="light-note" class="note">Ohne Fenster leuchtet immer die Lampe. Tipp auf eine Wand und dann auf „+ Fenster“.</p>
+    </section>
 
     <section id="part" class="card" aria-label="Ausgewählt am Zimmer" hidden></section>
 

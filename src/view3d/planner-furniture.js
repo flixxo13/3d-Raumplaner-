@@ -1,5 +1,7 @@
 import { BufferAttribute, Color, Group, Mesh, PlaneGeometry, ShaderMaterial } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { faceKeys } from '../core/room-light.js';
+import { bindLight, mergeBindings } from './room-light-map.js';
 import { shapeFor } from './shapes.js';
 import { toPlan, toScene } from './units.js';
 
@@ -45,7 +47,7 @@ function fronts(w, d, h, across, up) {
 }
 
 /** @param {Item} item @param {number} w @param {number} d @param {number} h @returns {Part[]} */
-function partsOf({ kind, frontH }, w, d, h) {
+export function partsOf({ kind, frontH }, w, d, h) {
   switch (kind) {
     case 'wardrobe': return fronts(w, d, h, Math.max(1, Math.round(w / 50)), 1);
     case 'dresser': return fronts(w, d, h, w > 120 ? 2 : 1, Math.max(1, Math.round(h / 25)));
@@ -133,24 +135,28 @@ const contactMaterial = {
     void main() {
       vec2 q = abs(vLocal) - half_;
       float outside = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
-      gl_FragColor = vec4(0.0, 0.0, 0.0, 0.42 * (1.0 - smoothstep(-0.1, 0.12, outside)));
+      gl_FragColor = vec4(0.0, 0.0, 0.0, 0.3 * (1.0 - smoothstep(-0.1, 0.12, outside)));
     }`,
 };
 
-/** @param {Item} item mit Breite @param {import('./planner-materials.js').PlannerMaterials} materials */
-export function createFurniture(item, materials) {
+/**
+ * @param {Item} item mit Breite @param {import('./planner-materials.js').PlannerMaterials} materials
+ * @param {string} key Name in der Lichtrechnung
+ */
+export function createFurniture(item, materials, key) {
   const [w, d, h] = [item.w?.cm ?? 0, item.d.cm, item.h.cm];
   const group = new Group();
   /** @type {Map<Look, BufferGeometry[]>} */
   const byLook = new Map();
-  for (const piece of partsOf(item, w, d, h)) {
+  for (const [i, piece] of partsOf(item, w, d, h).entries()) {
     const middle = /** @type {[number, number, number]} */ (piece.at.map((value, k) => value + piece.size[k] / 2));
     const geometry = metreUv(shapeFor(piece), piece.size.indexOf(Math.max(...piece.size))).translate(...toScene(middle));
     const look = /** @type {Look} */ (piece.look);
+    bindLight(geometry, (axis, sign) => faceKeys.item(key, i, axis, sign));
     byLook.set(look, [...(byLook.get(look) ?? []), geometry]);
   }
   for (const [look, geometries] of byLook) {
-    const mesh = new Mesh(mergeGeometries(geometries), materials.looks[look]);
+    const mesh = new Mesh(mergeBindings(mergeGeometries(geometries), geometries), materials.looks[look]);
     for (const geometry of geometries) geometry.dispose();
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -166,6 +172,8 @@ export function createFurniture(item, materials) {
   return {
     group,
     size: toScene([w, d, h]),
+    /** Alles, was sein Licht aus der Lichtkarte bekommt. */
+    geometries: group.children.flatMap((child) => (child instanceof Mesh && child !== contact ? [/** @type {BufferGeometry} */ (child.geometry)] : [])),
     dispose() {
       contact.material.dispose();
       for (const child of group.children) if (child instanceof Mesh) child.geometry.dispose();
