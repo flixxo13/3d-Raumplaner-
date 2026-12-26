@@ -51,10 +51,11 @@ export function packAtlas(faces) {
 
 /**
  * Verteilt Licht zwischen den Feldern.
- * @param {{ faces: Face[], faceOf: Uint16Array, hidden: Uint8Array, seen: Uint16Array, rays: number }} grid
- *   `seen`: je Feld `rays` Nummern der Felder, die es sieht. `hidden`: Felder, die niemand sieht
+ * @param {{ faces: Face[], faceOf: Uint16Array, hidden: Uint8Array, seen: Uint16Array, rays: number, passes?: number }} grid
+ *   `seen`: je Feld `rays` Nummern der Felder, die es sieht. `hidden`: Felder, die niemand sieht.
+ *   `passes`: wie oft geglättet wird
  */
-export function createBounces({ faces, faceOf, hidden, seen, rays }) {
+export function createBounces({ faces, faceOf, hidden, seen, rays, passes = 1 }) {
   const count = faceOf.length;
 
   // Verdeckte Felder übernehmen den Wert des nächsten sichtbaren, sonst wären Möbelkanten schwarz gesäumt.
@@ -141,7 +142,7 @@ export function createBounces({ faces, faceOf, hidden, seen, rays }) {
       out[p * 3 + 2] = b / rays;
     }
     lend(out);
-    smooth(out);
+    for (let i = 0; i < passes; i++) smooth(out);
   }
 
   /** Summe aller Rückwürfe eines direkten Lichts, ohne das direkte Licht. @param {Float32Array} direct @param {number} bounces */

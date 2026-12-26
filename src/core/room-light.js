@@ -39,6 +39,8 @@ const TEXEL_CM = 9;
 const MAX_PATCHES = 14_000;
 const STRIPS = 6;
 const BOUNCES = 5;
+/** So oft wird der Rückwurf geglättet. Große, schwach beleuchtete Wände zeigen das Rauschen der Strahlen sonst als Flecken. */
+const SMOOTHING = 4;
 const LAMP_POINTS = 12;
 /** Dämpft die Lampe auf kurze Entfernung (cm²), damit die Decke darüber nicht überstrahlt. */
 const LAMP_SOFTNESS = 4000;
@@ -47,6 +49,8 @@ const BACK_CM = 45;
 /** Der Boden draußen ist dunkler als der Himmel. */
 const GROUND = 0.35;
 const GLASS = 0.8;
+/** Heller als so oft das mittlere Licht wird keine Laibung: Dicht am Glas strahlte sie sonst weiß, auch nachts. */
+const REVEAL_LIMIT = 5;
 
 /** Namen der Flächen, wie die 3D-Ansicht sie sucht. */
 export const faceKeys = {
@@ -157,6 +161,7 @@ export function createRoomLight(scene, { rays, columns }) {
   for (const wall of innerWalls(size)) inner[faces[wall].axis === 0 ? 0 : 1] = wall;
   const floorFace = wallCount;
   const ceilingFace = wallCount + 1;
+  const revealStart = ceilingFace + planes.length;
 
   // Möbel: Drehung, umschließender Quader und die Quader darin, alles im Möbel gerechnet.
   const turns = items.map(({ rot }) => axes(rot)[0]);
@@ -453,7 +458,7 @@ export function createRoomLight(scene, { rays, columns }) {
     least[p] = Math.max(hidden[p] ? 0.3 : 0, 0.6 * Math.min(1, Math.max(0, (BACK_CM - gap) / (BACK_CM - 15))));
   }
 
-  const { lend, reflect } = createBounces({ faces, faceOf, hidden, seen, rays });
+  const { lend, reflect } = createBounces({ faces, faceOf, hidden, seen, rays, passes: SMOOTHING });
   const visibleCount = Math.max(1, hidden.reduce((sum, value) => sum + 1 - value, 0));
 
   /** Direkte Sonne je Feld kommt zu `direct` dazu. @param {Float32Array} direct @param {Vec3} direction @param {Vec3} color @param {number} blind */
@@ -538,7 +543,13 @@ export function createRoomLight(scene, { rays, columns }) {
         }
       }
       for (let i = 0; i < light.length; i++) light[i] = Math.max(light[i], least[Math.floor(i / 3)] * average[i % 3]);
-      return { light, mean: 0.2126 * average[0] + 0.7152 * average[1] + 0.0722 * average[2] };
+      const mean = 0.2126 * average[0] + 0.7152 * average[1] + 0.0722 * average[2];
+      for (let p = faces[revealStart]?.start ?? count, end = faces[itemStart]?.start ?? count; p < end; p++) {
+        const own = 0.2126 * light[p * 3] + 0.7152 * light[p * 3 + 1] + 0.0722 * light[p * 3 + 2];
+        const share = Math.min(1, (REVEAL_LIMIT * mean) / Math.max(own, 1e-9));
+        for (let k = 0; k < 3; k++) light[p * 3 + k] *= share;
+      }
+      return { light, mean };
     },
   };
 }

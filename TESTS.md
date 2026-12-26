@@ -64,8 +64,10 @@ Stand: 26.12.2026, Musterzimmer am Commit, der diese Zeile enthält, übrige Pr�
 | Licht | Musterzimmer nach dem Umbau des gemeinsamen Codes: Bild auf den Bildpunkt gleich | PASS | Chromium, Linux |
 | Licht | Erste Fassung (Pull Request 12) über einen Link, 14 Screenshots: am Tag bei wenig Fensterlicht überbelichtet, nachts mit Rollo ganz schwarz | FAIL | Galaxy S23, 26.12.2026 |
 | Licht | Danach: Spiegelung und Belichtung richten sich nach dem Licht im Zimmer, Restlicht, Linien der Schräge nur beim Planen. `npm test` und Bildvergleich | PASS | Chromium, Linux, Handygröße |
-| Licht | Nachbesserung über einen Link, flüssiges Ziehen | UNTESTED | Galaxy S23 |
+| Licht | Nachbesserung (Pull Request 13) über einen Link, 10 Screenshots: nachts Himmel taghell und Rollo grellweiß, Rollo am Tag ohne Stoff, „In 3D“ steht trotz räumlicher Ansicht da | FAIL | Galaxy S23, 26.12.2026 |
+| Licht | Zweite Nachbesserung: Tag und Nacht, jeweils Rollo offen und zu, Lampe an und aus, von innen auf das Fenster und in der Übersicht. Beschriftung nach dem Kippen aus der 2D-Ansicht | PASS | Chromium |
+| Licht | Zweite Nachbesserung über einen Link, flüssiges Ziehen | UNTESTED | Galaxy S23 |
 
-Insgesamt 287 von 287 Tests bestanden. Typprüfung und Build ohne Fehler.
+Insgesamt 289 von 289 Tests bestanden. Typprüfung und Build ohne Fehler.
 
 Nicht geprüft: Vorleseprogramme, Safari, Firefox, ältere Geräte, Laptop mit Radeon 610M, Galaxy A55. Grau- und Weißkugel aus dem 3D-Leitfaden fehlen im Musterzimmer.

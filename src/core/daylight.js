@@ -55,15 +55,31 @@ const WELL_LIT = 0.24;
 
 /**
  * Belichtung im eigenen Zimmer. Wie im Musterzimmer, aber nie so dunkel, dass man nicht mehr planen kann:
- * nachts ein schwaches Restlicht, am Tag mehr.
+ * nachts ein schwaches Restlicht, am Tag mehr. Am Tag gleicht sie außerdem stärker aus, sonst wirken weiße Möbel in
+ * einem Nordzimmer grau.
  * @param {number} meanLight mittlere Beleuchtung im Raum @param {number} day 0 Nacht, 1 heller Tag
  */
 export function planningExposure(meanLight, day) {
   const light = Math.max(meanLight, 1e-6);
-  const level = light * exposureFor(light);
-  const least = 0.12 + 0.18 * Math.min(1, Math.max(0, day));
+  const daytime = Math.min(1, Math.max(0, day));
+  const level = light * exposureFor(light) * (WELL_LIT / light) ** (0.15 * daytime);
+  const least = 0.12 + 0.18 * daytime;
   return Math.hypot(level, least) / light;
 }
+
+/**
+ * Wie stark die Aussicht im Fenster gedämpft wird. Die Belichtung hebt ein dunkles Zimmer an, der Himmel soll dabei
+ * aussehen wie aus einem gut beleuchteten: nachts dunkel, am Tag mit erkennbarer Landschaft.
+ * @param {number} exposure Belichtung des Bildes @param {number} sky Himmelslicht @returns {number} höchstens 1
+ */
+export const outsideDimming = (exposure, sky) => Math.min(1, exposureFor(WELL_LIT * sky) / exposure);
+
+/**
+ * Wie stark das Leuchten des geschlossenen Rollos gedämpft wird. Im dunklen Zimmer wäre der Stoff sonst eine weiße
+ * Fläche: Er soll heller sein als die Wand, aber als Stoff zu erkennen.
+ * @param {number} exposure Belichtung des Bildes @param {number} glow Leuchten des Stoffs @param {number} sky Himmelslicht
+ */
+export const clothDimming = (exposure, glow, sky) => 1 / (1 + (glow * exposure) / (0.04 + 0.5 * Math.min(1, sky)));
 
 /**
  * Stärke der Umgebung, die sich in Flächen spiegelt. Sie hängt am Licht im Zimmer: Sonst überstrahlt sie bei kleinen

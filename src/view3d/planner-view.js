@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { isOnCorner } from '../core/corner.js';
-import { planningExposure, reflectionStrength, resolveLight } from '../core/daylight.js';
+import { clothDimming, outsideDimming, planningExposure, reflectionStrength, resolveLight } from '../core/daylight.js';
 import { northOf } from '../core/facing.js';
 import { bottomOf, ceilingFaces, cutBox, faceEdges, innerPoint, innerWalls, nominalPlanes, planeAt, sizeOf, wallFrame, wallTop, wallsOf } from '../core/room.js';
 import { ROOM_BLIND_TRANSMISSION } from '../core/room-light.js';
@@ -47,7 +47,7 @@ const DETAIL = { still: { rays: 128, columns: 6 }, moving: { rays: 40, columns: 
 
 /**
  * @param {HTMLCanvasElement} canvas @param {() => void} onChange die Ansicht muss neu gezeichnet werden
- * @param {() => void} onCameraMoved jemand hat die Kamera bewegt
+ * @param {() => void} onCameraMoved jemand hat die Kamera zum ersten Mal bewegt oder zwischen 2D und 3D gekippt
  */
 export function createPlannerView(canvas, onChange, onCameraMoved) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -96,6 +96,8 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
   let lightFor = null;
   /** Himmelslicht des gezeigten Stands. */
   let sky = 1;
+  /** Leuchten des geschlossenen Rollos, vor der Dämpfung. */
+  let clothGlow = 0;
   /** Ist etwas ausgewählt? Beim bloßen Anschauen stören die Hilfslinien der Schräge. */
   let planning = false;
   /** @type {LightState} */
@@ -144,6 +146,7 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
     const [r, g, b] = [1, 0.93, 0.8].map((tint, k) =>
       tint * 0.75 * ROOM_BLIND_TRANSMISSION * (light.sky[k] + (light.sun[k] * onCloth) / Math.PI));
     materials.blind.emissive.setRGB(r, g, b);
+    clothGlow = g;
     tintSurroundings(light, { outside: materials.outside, background, cut: materials.cut });
     renderer.shadowMap.needsUpdate = true;
   }
@@ -160,9 +163,13 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
   controls.addEventListener('start', () => { interacting = true; });
   controls.addEventListener('end', () => { interacting = false; });
   controls.addEventListener('change', () => {
-    if (!interacting || touched) return;
-    touched = true;
-    onCameraMoved();
+    // Wer die Ansicht von oben mit dem Finger kippt, ist in 3D, und umgekehrt.
+    const seen = isFromAbove() ? 'top' : 'overview';
+    const switched = touched && seen !== viewpoint;
+    if (switched) viewpoint = seen;
+    const first = interacting && !touched;
+    if (first) touched = true;
+    if (first || switched) onCameraMoved();
   });
   /** Bildschirm und der Teil davon, den keine Bedienung verdeckt, in Pixeln. */
   let screen = { width: 1, height: 1, free: { left: 0, top: 0, right: 1, bottom: 1 } };
@@ -539,7 +546,10 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
         lightMap.advance(performance.now());
         onChange();
       }
-      renderer.toneMappingExposure = planningExposure(lightMap.mean, sky);
+      const exposure = planningExposure(lightMap.mean, sky);
+      renderer.toneMappingExposure = exposure;
+      materials.outside.uniforms.dimming.value = outsideDimming(exposure, sky);
+      materials.blind.emissiveIntensity = clothDimming(exposure, clothGlow, sky);
       scene.environmentIntensity = reflectionStrength(lightMap.mean, sky);
       model?.cutAway(camera.position, isFromAbove(), planning);
       renderer.render(scene, camera);

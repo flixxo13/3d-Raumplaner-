@@ -56,7 +56,7 @@ async function start() {
   /** @type {ReturnType<typeof createPlannerView>} */
   let view;
   try {
-    view = createPlannerView(canvas, requestDraw, () => { whole.hidden = false; });
+    view = createPlannerView(canvas, requestDraw, () => refresh());
   } catch (error) {
     console.error(error);
     fail('Die 3D-Ansicht startet auf diesem Gerät nicht. Der Umzugs-Check funktioniert trotzdem.');
