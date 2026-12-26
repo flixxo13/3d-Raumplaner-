@@ -1,10 +1,10 @@
 import { BufferAttribute, DataTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat } from 'three';
-import { FACE_AXES } from '../core/light-field.js';
+import { FACE_AXES } from '../core/light-grid.js';
 import { toPlan } from './units.js';
 
 /**
  * @typedef {import('../core/light-field.js').LightField} LightField
- * @typedef {import('../core/light-field.js').Face} Face
+ * @typedef {import('../core/light-grid.js').Face} Face
  * @typedef {import('three').BufferGeometry} BufferGeometry
  */
 

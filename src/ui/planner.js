@@ -14,6 +14,7 @@ import { createAutoQuality } from './auto-quality.js';
 import { element, find } from './dom.js';
 import { button, showErrors, textField, valueOf } from './fields.js';
 import { fillItemForm, fillItemList } from './item-sheet.js';
+import { createLightCard } from './light-card.js';
 import { createPartCard, measuresOf } from './part-card.js';
 import { checkPlacement } from './planner-check.js';
 import { describePlace } from './planner-messages.js';
@@ -48,7 +49,7 @@ const TAP_PX = 9;
 /** @param {string} message */
 function fail(message) {
   status.textContent = message;
-  for (const node of [bar, card, partCard, undo, whole, viewButton, hint, ...measures]) node.hidden = true;
+  for (const node of [bar, card, partCard, find('#light', HTMLElement), undo, whole, viewButton, hint, ...measures]) node.hidden = true;
 }
 
 async function start() {
@@ -67,6 +68,7 @@ async function start() {
   let last = 0;
   let lost = false;
   let stale = false;
+  let lightOpen = false;
   const autoQuality = createAutoQuality();
   /** @type {import('../state/showroom.js').Quality} */
   let quality = 'medium';
@@ -86,6 +88,7 @@ async function start() {
       const next = autoQuality.next(gap, quality);
       if (next !== quality) view.setQuality(quality = next);
     }
+    if (lights.moving) lights.advance(gap < PAUSE_MS ? gap : 16);
     if (stale) {
       stale = false;
       refresh();
@@ -93,6 +96,7 @@ async function start() {
     view.settle();
     view.draw();
     placeMeasures();
+    if (lights.moving) requestDraw();
   }
 
   /** Die Abstände stehen als Text über dem Bild und wandern mit Tür und Kamera. */
@@ -131,6 +135,16 @@ async function start() {
     requestDraw();
   });
 
+  const lights = createLightCard({
+    onLight: (state) => view.setLight(state),
+    onNorth: (northDeg) => planner.setNorth(northDeg),
+    onClose: () => {
+      lightOpen = false;
+      refresh();
+      find('#open-light', HTMLButtonElement).focus();
+    },
+  });
+
   // ---------- Anzeige aus dem Stand ----------
   /** @param {Project} project @param {number} index */
   function judge(project, index) {
@@ -163,6 +177,7 @@ async function start() {
       room, items: project.items, placements: placements.every(({ itemId }) => project.items[itemId].w) ? placements : [], selected, part,
       tone: judged?.message.tone ?? 'none',
       erectAt: showArea ? erecting.area : null,
+      moving: planner.dragging,
     });
     if (judged && selected !== null) {
       const { tone, symbol, title, reason, advice } = judged.message;
@@ -182,7 +197,9 @@ async function start() {
     parts.refresh(findMisfits());
     if (busy) partCard.hidden = true;
     card.hidden = busy || !judged;
-    bar.hidden = busy || Boolean(judged) || Boolean(part);
+    if (judged || part) lightOpen = false; // Unten ist nur für eine Karte Platz.
+    lights.refresh(room, lightOpen && !busy);
+    bar.hidden = busy || Boolean(judged) || Boolean(part) || lightOpen;
     whole.hidden = busy || !view.cameraMoved;
     undo.hidden = busy || !planner.canUndo;
     viewButton.hidden = busy;
@@ -457,6 +474,12 @@ async function start() {
   // ---------- Knöpfe ----------
   find('#open-items', HTMLButtonElement).addEventListener('click', openItems);
   find('#open-room', HTMLButtonElement).addEventListener('click', openRoom);
+  find('#open-light', HTMLButtonElement).addEventListener('click', () => {
+    lightOpen = true;
+    hint.hidden = true;
+    refresh();
+    find('#time', HTMLInputElement).focus();
+  });
   viewButton.addEventListener('click', () => {
     view.resetCamera(view.viewpoint === 'top' ? 'overview' : 'top');
     refresh();
@@ -540,6 +563,7 @@ async function start() {
   }
 
   view.setQuality(quality);
+  lights.start();
   new ResizeObserver(() => {
     const { clientWidth: width, clientHeight: height } = canvas;
     if (!width || !height) return;

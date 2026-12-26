@@ -1,5 +1,6 @@
 /**
- * Einziger Besitzer des Zustands im Musterzimmer. Nichts davon wird gespeichert.
+ * Einziger Besitzer von Uhrzeit, Rollo, Lampe und Bildqualität, im Musterzimmer und im eigenen Zimmer.
+ * Nichts davon wird gespeichert.
  *
  * @typedef {'low' | 'medium' | 'high'} Quality
  * @typedef {{ minutes: number, blind: number, blindClosed: boolean, lampOn: boolean, quality: Quality }} ShowroomState

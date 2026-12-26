@@ -1,16 +1,23 @@
 import {
-  ACESFilmicToneMapping, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, EdgesGeometry, HemisphereLight,
-  LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Plane, Raycaster,
+  ACESFilmicToneMapping, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, EdgesGeometry,
+  LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PCFShadowMap, PerspectiveCamera, Plane, Raycaster,
   Scene, Shape, ShapeGeometry, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { isOnCorner } from '../core/corner.js';
+import { exposureFor, resolveLight } from '../core/daylight.js';
+import { northOf } from '../core/facing.js';
 import { bottomOf, ceilingFaces, cutBox, faceEdges, innerPoint, innerWalls, nominalPlanes, planeAt, sizeOf, wallFrame, wallTop, wallsOf } from '../core/room.js';
+import { ROOM_BLIND_TRANSMISSION } from '../core/room-light.js';
+import { sunDirection, sunPosition } from '../core/sun.js';
 import { dragAlong, pickPart } from '../core/wall-pick.js';
+import { DAY, instantAt } from '../data/showroom.js';
 import { TONES, createFurniture } from './planner-furniture.js';
+import { furnitureKeys, lightSceneOf } from './planner-light-scene.js';
 import { createPlannerMaterials } from './planner-materials.js';
 import { WALL_CM, createPlannerRoom } from './planner-room.js';
+import { createLightQueue, createRoomLightMap } from './room-light-map.js';
+import { tintSurroundings, windowEnvironment } from './sky.js';
 import { toPlan, toScene } from './units.js';
 
 /**
@@ -20,6 +27,7 @@ import { toPlan, toScene } from './units.js';
  * @typedef {import('../data/contract.js').Placement} Placement
  * @typedef {import('./planner-furniture.js').Furniture} Furniture
  * @typedef {import('../core/wall-pick.js').Part} Part
+ * @typedef {{ minutes: number, blind: number, lampOn: boolean }} LightState
  * @typedef {{ kind: 'item', index: number, point: [number, number, number] }} ItemHit
  * @typedef {{ kind: 'part', part: Part, z: number }} RoomHit
  */
@@ -34,6 +42,8 @@ const CORNER_GRIP_CM = 40;
 /** Ab hier, gemessen von senkrecht, gilt der Blick als „von oben“. In Bogenmaß. */
 const FROM_ABOVE = 0.35;
 const ACCENT = 0xf2c879;
+/** Genauigkeit der Lichtrechnung. Beim Ziehen zählt, dass sie dem Finger folgt. */
+const DETAIL = { still: { rays: 128, columns: 6 }, moving: { rays: 40, columns: 3 } };
 
 /**
  * @param {HTMLCanvasElement} canvas @param {() => void} onChange die Ansicht muss neu gezeichnet werden
@@ -42,34 +52,29 @@ const ACCENT = 0xf2c879;
 export function createPlannerView(canvas, onChange, onCameraMoved) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
 
   const scene = new Scene();
-  scene.background = new Color(0x2a312e);
-  const materials = createPlannerMaterials();
+  const background = new Color(0x2a312e);
+  scene.background = background;
+  const lightMap = createRoomLightMap();
+  const materials = createPlannerMaterials(lightMap.texture);
+  let environment = windowEnvironment(renderer);
+  scene.environment = environment.texture;
+  scene.environmentIntensity = 0.2;
 
-  function neutralLight() {
-    const generator = new PMREMGenerator(renderer);
-    const source = new RoomEnvironment();
-    const target = generator.fromScene(source, 0.04);
-    source.dispose();
-    generator.dispose();
-    scene.environment = target.texture;
-    scene.environmentIntensity = 0.32;
-    return target;
-  }
-  let environment = neutralLight();
-  scene.add(new HemisphereLight(0xffffff, 0xb89f86, 0.55));
-  const sun = new DirectionalLight(0xfff2df, 2.1);
+  const sun = new DirectionalLight();
+  sun.intensity = 0;
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.015;
-  sun.shadow.radius = 3;
+  sun.shadow.normalBias = 0.012;
+  sun.shadow.radius = 1.6;
   scene.add(sun, sun.target);
+  /** Halbe Raumdiagonale mit Rand, in Metern: Darin liegt alles, was Schatten wirft. */
+  let radius = 3;
 
   const camera = new PerspectiveCamera(42, 1, 0.05, 80);
   const controls = new OrbitControls(camera, canvas);
@@ -85,8 +90,64 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
   /** @type {ReturnType<typeof createPlannerRoom> | null} */
   let model = null;
   let extent = new Vector3(4, 2.5, 3.5);
-  /** @type {{ item: Item, furniture: Furniture }[]} */
+  /** @type {{ item: Item, key: string, furniture: Furniture }[]} */
   let pieces = [];
+  /** Wofür das Licht zuletzt bestellt wurde. @type {{ room: Room, items: Project['items'], placements: readonly Placement[], moving: boolean } | null} */
+  let lightFor = null;
+  /** @type {LightState} */
+  let lightState = { minutes: 15 * 60, blind: 0, lampOn: false };
+
+  const lightQueue = createLightQueue((reply, /** @type {ReturnType<typeof lookOf>} */ look) => {
+    const now = performance.now();
+    if (lightMap.receive(reply, now, true)) placeLight();
+    applyLook(look);
+    onChange();
+  });
+
+  /** Was Sonne, Himmel und Lampe gerade hergeben. @param {Room} room */
+  function lookOf(room) {
+    const position = sunPosition(instantAt(lightState.minutes), DAY.latDeg, DAY.lonDeg);
+    const direction = sunDirection(position, northOf(room));
+    const size = sizeOf(room);
+    /** Wie steil die Sonne auf die Fenster scheint, je Fenster. */
+    const onWindows = Object.values(room.openings).flatMap(({ type, wall }) => {
+      if (type !== 'window' || !size) return [];
+      const { inward } = wallFrame(size, wall);
+      return [direction[2] > 0 ? Math.max(0, -inward[0] * direction[0] - inward[1] * direction[1]) : 0];
+    });
+    // Ein Zimmer ohne Fenster wäre sonst stockdunkel.
+    const lampOn = lightState.lampOn || onWindows.length === 0;
+    return { light: resolveLight(position.elevation, lampOn), direction, lampOn, blind: lightState.blind, onWindows };
+  }
+
+  /** Bestellt neues Licht. Bis es da ist, bleibt das alte zu sehen. @param {import('./light-worker.js').LightRequest['scene']} [changed] */
+  function requestLight(changed) {
+    if (!lightFor) return;
+    const look = lookOf(lightFor.room);
+    lightQueue.request({ ...look.light, sunDirection: look.direction, blind: look.blind }, look, changed);
+  }
+
+  /** @param {ReturnType<typeof lookOf>} look */
+  function applyLook({ light, direction, lampOn, blind, onWindows }) {
+    sun.color.setRGB(...light.sun);
+    // Scheint die Sonne in kein Fenster, bleibt das Licht für stabile Shader an, aber ohne Stärke.
+    sun.intensity = onWindows.some((share) => share > 0) ? 0.8 : 0;
+    sun.position.copy(sun.target.position).addScaledVector(new Vector3(...toScene(direction)).normalize(), radius + 0.5);
+    scene.environmentIntensity = onWindows.length === 0 ? 0.08 : 0.55 * light.sky[1] * (1 - 0.95 * blind);
+    materials.shade.emissiveIntensity = lampOn ? 0.3 : 0;
+    // Durch den Stoff scheint etwas Tageslicht, mit einem Hauch seiner Farbe.
+    const onCloth = onWindows.reduce((sum, share) => sum + share, 0) / Math.max(1, onWindows.length);
+    const [r, g, b] = [1, 0.93, 0.8].map((tint, k) =>
+      tint * 0.75 * ROOM_BLIND_TRANSMISSION * (light.sky[k] + (light.sun[k] * onCloth) / Math.PI));
+    materials.blind.emissive.setRGB(r, g, b);
+    tintSurroundings(light, { outside: materials.outside, background, cut: materials.cut });
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  function placeLight() {
+    model?.litGeometries.forEach((geometry) => lightMap.place(geometry));
+    for (const { furniture } of pieces) furniture.geometries.forEach((geometry) => lightMap.place(geometry));
+  }
   /** @type {'overview' | 'top'} */
   let viewpoint = 'overview';
   /** Hat jemand die Kamera selbst bewegt? Bloßes Antippen zählt nicht. */
@@ -215,15 +276,16 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
       model.dispose();
     }
     model = createPlannerRoom(room, size, materials);
+    model.setBlind(lightState.blind);
+    model.litGeometries.forEach((geometry) => lightMap.place(geometry));
     scene.add(model.root);
     model.cutAway(camera.position, isFromAbove());
     extent = new Vector3(...toScene([size.w, size.l, room.height.cm]));
     // Beim Ziehen einer Tür entsteht das Zimmer oft neu. Licht und Kamera hängen nur an seiner Größe.
     if (before?.equals(extent)) return false;
     const middle = extent.clone().multiplyScalar(0.5);
-    const radius = extent.length() / 2 + 0.3;
+    radius = extent.length() / 2 + 0.3;
     sun.target.position.copy(middle);
-    sun.position.copy(middle).add(new Vector3(0.35, 1.5, 0.55).normalize().multiplyScalar(radius + 1));
     Object.assign(sun.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius, near: 0.5, far: 2 * radius + 1.5 });
     sun.shadow.camera.updateProjectionMatrix();
     controls.cursor.set(middle.x, 0.6, middle.z);
@@ -307,20 +369,23 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
     /**
      * Zeigt den Stand. Baut nur neu, was sich geändert hat.
      * @param {{ room: Room, items: Project['items'], placements: readonly Placement[], selected: number | null, part: Part | null,
-     *   tone: string, erectAt: [number, number][] | null }} state
+     *   tone: string, erectAt: [number, number][] | null, moving: boolean }} state `moving`: Der Finger zieht gerade etwas
      */
-    show({ room, items, placements, selected, part, tone, erectAt }) {
+    show({ room, items, placements, selected, part, tone, erectAt, moving }) {
       if (room !== shownRoom) {
         const resized = buildRoom(room);
         shownRoom = room;
         if (resized) resetCamera();
       }
       showPart(room, part);
+      const keys = furnitureKeys(placements);
       const next = placements.map(({ itemId }, i) => {
-        const item = items[itemId];
+        const [item, key] = [items[itemId], keys[i]];
         const old = pieces[i];
-        if (old?.item === item) return old;
-        return { item, furniture: createFurniture(item, materials) };
+        if (old?.item === item && old.key === key) return old;
+        const furniture = createFurniture(item, materials, key);
+        furniture.geometries.forEach((geometry) => lightMap.place(geometry));
+        return { item, key, furniture };
       });
       for (const old of pieces) {
         if (next.includes(old)) continue;
@@ -357,7 +422,22 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
         area.geometry = new BufferGeometry();
         area.geometry.setAttribute('position', new BufferAttribute(new Float32Array([0, 1, 2, 0, 2, 3].flatMap((i) => corners[i])), 3));
       }
+      const before = lightFor;
+      if (before?.room !== room || before.items !== items || before.placements !== placements || (before.moving && !moving)) {
+        lightFor = { room, items, placements, moving };
+        const size = sizeOf(room);
+        if (size) requestLight({ data: lightSceneOf(room, size, items, placements), detail: moving ? DETAIL.moving : DETAIL.still });
+      }
       renderer.shadowMap.needsUpdate = true;
+      onChange();
+    },
+
+    /** Uhrzeit, Rollo und Lampe. @param {LightState} next */
+    setLight(next) {
+      lightState = next;
+      model?.setBlind(next.blind);
+      renderer.shadowMap.needsUpdate = true;
+      requestLight();
       onChange();
     },
 
@@ -450,13 +530,19 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
     prepare: () => renderer.compileAsync(scene, camera),
     settle: () => controls.update(),
     draw() {
+      if (lightMap.fading) {
+        lightMap.advance(performance.now());
+        onChange();
+      }
+      renderer.toneMappingExposure = exposureFor(lightMap.mean);
       model?.cutAway(camera.position, isFromAbove());
       renderer.render(scene, camera);
     },
     /** Nach einem Verlust der Grafikkarte. */
     recover() {
       environment.dispose();
-      environment = neutralLight();
+      environment = windowEnvironment(renderer);
+      scene.environment = environment.texture;
       renderer.shadowMap.needsUpdate = true;
       onChange();
     },

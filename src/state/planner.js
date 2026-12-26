@@ -248,6 +248,9 @@ export function createPlanner(write, onChange) {
     /** Geprüfte Werte aus der Zahleneingabe. @param {string} id @param {Opening} opening */
     updateOpening(id, opening) { commit(withRoom({ openings: { ...current().room.openings, [id]: opening } })); },
 
+    /** Himmelsrichtung von „oben“ im Grundriss. @param {number} northDeg */
+    setNorth(northDeg) { commit(withRoom({ northDeg })); },
+
     /** @param {number} index @param {Slope} slope */
     updateSlope(index, slope) { commit(withRoom({ slopes: current().room.slopes.map((old, i) => (i === index ? slope : old)) })); },
 

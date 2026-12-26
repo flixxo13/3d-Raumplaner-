@@ -245,6 +245,16 @@ test('L: Antippen trifft die vordere von zwei Wänden, Heizkörper auch an ausge
   assert.equal(dragAlong(size, 0, 40, ray([250, 200, 900], [400, 150, 40]), top.hidden).wall, 2);
 });
 
+test('Fenster an ausgeblendeter Wand: sein Streifen am Boden lässt sich antippen, daneben nicht', () => {
+  const window = { type: 'window', wall: 1, from: cm(50), width: cm(120), height: cm(120), sill: cm(90) };
+  const space = { ...roomAt(0), outline: outlineOf({ w: 400, l: 400 }), openings: { w: window } };
+  const view = { hidden: [false, true, true, false], fromAbove: false, wallCm: 14, selectedId: null };
+  const pick = (target) => pickPart(space, sizeOf(space), ray([900, 800, 600], target), view)?.part;
+  assert.deepEqual(pick([407, 110, 0]), { kind: 'opening', id: 'w' });
+  assert.notEqual(pick([407, 250, 0])?.kind, 'opening');
+  assert.notEqual(pick([370, 110, 0])?.kind, 'opening');
+});
+
 test('Heizkörper: Möbel darin passt nicht, bündig davor passt, dicht davor gibt einen Hinweis', () => {
   const space = { ...roomAt(0), outline: outlineOf({ w: 500, l: 400 }), openings: { h: radiator() } };
   const box = body(80, 40, 90);

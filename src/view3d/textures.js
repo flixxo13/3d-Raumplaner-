@@ -1,5 +1,5 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three';
-import { seededRandom } from '../core/light-field.js';
+import { seededRandom } from '../core/light-grid.js';
 
 /** Weiches Rauschen, das sich nach `period` Schritten wiederholt. @param {number} seed @param {number} period */
 function noise(seed, period) {
