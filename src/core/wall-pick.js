@@ -102,7 +102,15 @@ export function pickPart(room, size, ray, { hidden, fromAbove, wallCm, selectedI
   }
 
   for (const wall of wallsOf(size)) {
-    if (hidden[wall]) continue;
+    if (hidden[wall]) {
+      // Von einer ausgeblendeten Wand bleibt der Streifen am Boden. Dort sind ihre Türen und Fenster markiert.
+      const toFloor = -origin[2] / direction[2];
+      if (!(toFloor > 0)) continue;
+      const { s, t } = onWall(size, wall, pointAt(ray, toFloor));
+      const id = t <= 0 && t >= -wallCm - OPENING_MARGIN_CM ? openingAt(wall, s, 0, true) : undefined;
+      if (id !== undefined) offer({ part: { kind: 'opening', id }, z: bottomOf(room.openings[id]), distance: toFloor });
+      continue;
+    }
     const { start, along, length } = wallFrame(size, wall);
     const top = (/** @type {number} */ s) => {
       const at = Math.min(length, Math.max(0, s));

@@ -152,6 +152,8 @@ export function createPlannerRoom(room, size, materials) {
     };
     /** Alles Weiße an dieser Wand, zusammen ein Zeichenaufruf. @type {BufferGeometry[]} */
     const white = [];
+    /** @type {Mesh[]} */
+    const traces = [];
     const attached = openings.filter((opening) => opening.wall === wall);
     const own = attached.filter(({ type }) => type !== 'radiator');
     const [before, after] = [wall === inner[1], wall === inner[0]].map((atInner) => (atInner ? -INNER_GAP_CM : WALL_CM));
@@ -176,6 +178,11 @@ export function createPlannerRoom(room, size, materials) {
       const strip = new Mesh(boxIn([x0, above, -WALL_CM], [x1, above + 2, 0]), opening.type === 'door' ? materials.doorMark : materials.windowMark);
       strip.applyMatrix4(group.matrix);
       marks.add(strip);
+      // Ist die Wand ausgeblendet, zeigt derselbe Streifen am Boden, dass hier etwas eingebaut ist.
+      const trace = new Mesh(boxIn([x0, 0, -WALL_CM], [x1, 0.6, 0]), strip.material);
+      trace.applyMatrix4(group.matrix);
+      root.add(trace);
+      traces.push(trace);
       if (opening.type === 'door') {
         white.push(lit(boxIn([x0, 0.5, -6], [x1, z1, -2])));
         for (const bar of [[[x0 - 5, 0, 0], [x0, z1 + 5, 1.4]], [[x1, 0, 0], [x1 + 5, z1 + 5, 1.4]], [[x0, z1, 0], [x1, z1 + 5, 1.4]]]) {
@@ -283,7 +290,7 @@ export function createPlannerRoom(room, size, materials) {
     ]));
     root.add(mark);
     const inside = new Vector3(...toScene([inward[0], inward[1], 0])).normalize();
-    return { group, inside, origin: new Vector3(sx, sy, sz), letter: mark.position };
+    return { group, traces, inside, origin: new Vector3(sx, sy, sz), letter: mark.position };
   });
 
   // Decke und Schrägen zeigen nur nach unten. Von oben schaut man dadurch hindurch.
@@ -354,7 +361,10 @@ export function createPlannerRoom(room, size, materials) {
     },
     /** Blendet Wände aus, die zwischen Kamera und Zimmer stehen. @param {Vector3} camera @param {boolean} fromAbove */
     cutAway(camera, fromAbove) {
-      for (const { group, inside, origin } of walls) group.visible = camera.clone().sub(origin).dot(inside) > 0;
+      for (const { group, traces, inside, origin } of walls) {
+        group.visible = camera.clone().sub(origin).dot(inside) > 0;
+        for (const trace of traces) trace.visible = !group.visible;
+      }
       marks.visible = fromAbove;
       lamps.visible = !fromAbove;
     },

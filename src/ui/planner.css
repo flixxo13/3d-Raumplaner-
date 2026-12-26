@@ -142,6 +142,10 @@ button[aria-pressed='true'] { border-color: var(--accent); background: var(--acc
 
 /* Form des Zimmers: ein Rechteck oder eines, dem eine Ecke fehlt. */
 [data-key='corner'] .choices { display: grid; grid-template-columns: repeat(5, 1fr); }
+/* Rot heißt sonst: Diese Auswahl ist falsch. Hier wäre es an allen anderen Formen zu sehen. */
+[data-key='corner'] input[aria-invalid]:not(:checked) + span { border-color: var(--line); }
+.blocked-part { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.5rem; }
+.blocked-part p { flex: 1; margin: 0; }
 [data-key='corner'] .choices i { width: 1.75rem; height: 1.375rem; background: currentcolor; }
 [data-key='corner'] input[value='0'] + span i { clip-path: polygon(45% 0, 100% 0, 100% 100%, 0 100%, 0 50%, 45% 50%); }
 [data-key='corner'] input[value='1'] + span i { clip-path: polygon(0 0, 55% 0, 55% 50%, 100% 50%, 100% 100%, 0 100%); }
@@ -243,6 +247,7 @@ button[aria-pressed='true'] { border-color: var(--accent); background: var(--acc
 .plan-door { stroke: #7fb6d6; }
 .plan-window { stroke: #d9f0ff; }
 .plan-radiator { fill: #e58a5a; }
+.plan-blocked { fill: var(--error); stroke: var(--error); }
 .plan-swing { fill: none; stroke: #7fb6d6; }
 .plan-name { fill: var(--accent); font-weight: 700; text-anchor: middle; dominant-baseline: central; }
 
