@@ -11,11 +11,11 @@ const valid = {
   assembled: 'lying', assemblyHeight: '',
 };
 
-test('Gültige Eingabe ergibt den Datenvertrag v2', () => {
+test('Gültige Eingabe ergibt den Datenvertrag v3', () => {
   const { project, errors } = readForm(valid);
   assert.deepEqual(errors, {});
   assert.deepEqual(project, {
-    schemaVersion: 2,
+    schemaVersion: 3,
     rooms: { r1: { height: { cm: 250, src: 'measured' }, slopes: [], openings: {} } },
     items: { i1: {
       name: 'Schrank', kind: 'wardrobe',

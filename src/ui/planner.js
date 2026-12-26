@@ -4,6 +4,7 @@ import { sizeOf } from '../core/room.js';
 import { exampleProject } from '../data/example.js';
 import { sameContent, validateProject } from '../data/file.js';
 import { parseNumber } from '../data/form.js';
+import { displayNames } from '../data/item-form.js';
 import { numberText } from '../data/room-form.js';
 import { readStored, writeStored } from '../data/storage.js';
 import { createPlanner, footprintOf } from '../state/planner.js';
@@ -23,6 +24,7 @@ const status = find('#status', HTMLElement);
 const hint = find('#hint', HTMLElement);
 const bar = find('#bar', HTMLElement);
 const undo = find('#undo', HTMLButtonElement);
+const whole = find('#whole', HTMLButtonElement);
 const viewButton = find('#view', HTMLButtonElement);
 const card = find('#card', HTMLElement);
 const position = find('#position', HTMLFormElement);
@@ -39,14 +41,14 @@ const TAP_PX = 9;
 /** @param {string} message */
 function fail(message) {
   status.textContent = message;
-  for (const node of [bar, card, undo, hint]) node.hidden = true;
+  for (const node of [bar, card, undo, whole, hint]) node.hidden = true;
 }
 
 async function start() {
   /** @type {ReturnType<typeof createPlannerView>} */
   let view;
   try {
-    view = createPlannerView(canvas, requestDraw);
+    view = createPlannerView(canvas, requestDraw, () => { whole.hidden = false; });
   } catch (error) {
     console.error(error);
     fail('Die 3D-Ansicht startet auf diesem Gerät nicht. Der Umzugs-Check funktioniert trotzdem.');
@@ -112,7 +114,7 @@ async function start() {
   /** @param {Project} project @param {number} index */
   function judge(project, index) {
     const checked = checkPlacement(project, planner.placements, index);
-    return checked && { message: describePlace(checked.result, checked.other), result: checked.result };
+    return checked && { message: describePlace(checked.result, checked.other, project.items[planner.placements[index].itemId], checked.front), result: checked.result };
   }
 
   function refresh() {
@@ -131,7 +133,7 @@ async function start() {
       card.dataset.tone = tone;
       find('#card-symbol', HTMLElement).textContent = symbol;
       find('#card-title', HTMLElement).textContent = title;
-      find('#card-name', HTMLElement).textContent = project.items[placements[selected].itemId].name;
+      find('#card-name', HTMLElement).textContent = displayNames(project.items)[placements[selected].itemId];
       find('#card-reason', HTMLElement).textContent = reason;
       find('#card-advice', HTMLElement).textContent = advice;
       if (!position.hidden && !position.contains(document.activeElement)) fillPosition();
@@ -139,6 +141,7 @@ async function start() {
     const busy = !sheet.hidden;
     card.hidden = busy || !judged;
     bar.hidden = busy || Boolean(judged);
+    whole.hidden = busy || !view.cameraMoved;
     undo.hidden = busy || !planner.canUndo;
     const toTop = view.viewpoint !== 'top';
     viewButton.textContent = toTop ? 'Von oben' : 'Überblick';
@@ -177,9 +180,11 @@ async function start() {
   function openItems() {
     const { project } = planner;
     if (!project) return;
-    openSheet('Möbel', () => fillItemList(sheetBody, Object.entries(project.items).map(([id, { name }]) => {
+    const names = displayNames(project.items);
+    openSheet('Möbel', () => fillItemList(sheetBody, Object.entries(project.items).map(([id, { w, d, h }]) => {
       const index = planner.placements.findIndex(({ itemId }) => itemId === id);
-      return { id, name, message: index < 0 ? null : judge(project, index)?.message ?? null };
+      const size = `${w ? numberText(w.cm) : '?'} × ${numberText(d.cm)} × ${numberText(h.cm)} cm`;
+      return { id, name: names[id], size, message: index < 0 ? null : judge(project, index)?.message ?? null };
     }), {
       onNew: (kind) => openSheet('Neues Möbel', () => fillItemForm(sheetBody, {
         kind, item: null, onSave: (item) => { planner.addItem(item); closeSheet(); showHint(DRAG_HINT); },
@@ -205,7 +210,7 @@ async function start() {
   function openItem(id, after) {
     const item = planner.project?.items[id];
     if (!item) return;
-    openSheet(item.name, () => fillItemForm(sheetBody, {
+    openSheet(displayNames(planner.project?.items ?? {})[id], () => fillItemForm(sheetBody, {
       kind: item.kind, item,
       onSave: (next) => { planner.updateItem(id, next); after?.(); closeSheet(); },
       onRemove: () => { planner.removeItem(id); closeSheet(); showHint('Gelöscht. „Rückgängig“ holt es zurück.'); },
@@ -348,6 +353,10 @@ async function start() {
     view.resetCamera(view.viewpoint === 'top' ? 'overview' : 'top');
     refresh();
   });
+  whole.addEventListener('click', () => {
+    view.resetCamera();
+    refresh();
+  });
   undo.addEventListener('click', () => {
     planner.undo();
     if (!position.hidden) fillPosition();
@@ -422,10 +431,11 @@ async function start() {
   view.setQuality(quality);
   new ResizeObserver(() => {
     const { clientWidth: width, clientHeight: height } = canvas;
-    if (width && height) {
-      // Hochkant liegt die Bedienung unter dem Zimmer, bei flachen Bildschirmen daneben.
-      view.resize(width, height, height > width ? [0, Math.min(75, height * 0.1)] : height < 480 ? [170, 0] : [0, 35]);
-    }
+    if (!width || !height) return;
+    // Der Platz der Karte bleibt immer frei, damit das Zimmer beim Antippen nicht springt.
+    view.resize(width, height, height > width || height >= 480
+      ? { left: 8, right: width - 8, top: 64, bottom: height - Math.min(250, height * 0.42) }
+      : { left: 8, right: width - 356, top: 60, bottom: height - 12 });
   }).observe(canvas);
   canvas.addEventListener('webglcontextlost', () => {
     lost = true;

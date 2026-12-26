@@ -249,3 +249,30 @@ test('Ziehen: rastet an Wand und Nachbar ein, bleibt im Zimmer, sonst ganze Zent
   assert.equal(snapInto(size, { ...item, x: 194, y: 300 }, [bed]).x, 194.5);
   assert.equal(snapInto(size, { ...item, rot: 90, x: 22, y: 100 }, []).x, 20.5);
 });
+
+test('Bett unter der Schräge: hinten zählt das Kopfteil, davor nur die Matratze', () => {
+  // Schräge an Wand 3 (links), Kniestock 100, 45°. Das Fußende steht 0 cm vor der Wand, das Kopfteil zeigt ins Zimmer.
+  const low = { h: cm(50, 'spec'), backCm: 12 };
+  const bed = body(140, 200, 130, 'placed');
+  const foot = at({ ...bed, low }, 100, 250, 90);
+  assert.equal(check(attic(), { ...foot, body: bed }).verdict, 'no_fit');
+  const split = check(attic(), foot);
+  assert.equal(split.verdict, 'fits');
+  // Umgekehrt steht das Kopfteil an der niedrigen Wand: 100 cm Decke für 130 cm Kopfteil.
+  const head = check(attic(), at({ ...bed, low }, 100, 250, 270));
+  assert.equal(head.verdict, 'no_fit');
+  near(head.finding.rest.nominal, check(attic(), at(bed, 100, 250, 270)).finding.rest.nominal);
+  // Auch der niedrige Teil kann zu hoch sein.
+  assert.equal(check(attic(), at({ ...bed, low: { h: cm(110, 'spec'), backCm: 12 } }, 100, 250, 90)).verdict, 'no_fit');
+});
+
+test('Vor den Schranktüren: Möbel, Wand oder frei', () => {
+  const space = room(500, 500, 250);
+  const closet = at({ ...body(100, 60, 200, 'placed'), opensFront: true }, 250, 30);
+  const front = (gap) => check(space, closet, [at(body(140, 200, 90, 'placed'), 250, 60 + gap + 100)]).blockedFront;
+  assert.equal(front(49), 0);
+  assert.equal(front(50), null);
+  assert.equal(check(space, { ...closet, rot: 180 }).blockedFront, 'wall');
+  assert.equal(check(space, { ...closet, body: body(100, 60, 200, 'placed') }).blockedFront, null);
+  for (const rot of [0, 90, 180, 270]) assert.equal(check(space, { ...closet, x: 250, y: 250, rot }).blockedFront, null);
+});

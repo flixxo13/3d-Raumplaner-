@@ -17,7 +17,8 @@ import { axes, boundsOf, clip, distanceFromOrigin, rectangle, separation } from 
  * @typedef {import('./room.js').Room} Room
  * @typedef {import('./room.js').Door} Door
  * @typedef {import('./shape.js').Polygon} Polygon
- * @typedef {{ w: Length, d: Length, h: Length, assembled: 'lying' | 'standing' | 'placed', assemblyHeight?: Length }} Body
+ * @typedef {{ w: Length, d: Length, h: Length, low?: LowFront, opensFront?: boolean, assembled: 'lying' | 'standing' | 'placed', assemblyHeight?: Length }} Body
+ * @typedef {{ h: Length, backCm: number }} LowFront Nur hinten, auf `backCm` Tiefe, ist das Möbel so hoch wie `h`, davor nur so hoch wie hier
  * @typedef {{ body: Body, x: number, y: number, z: number, rot: number }} Placed Mitte der Grundfläche. Bei `rot` 0 zeigt die Rückseite zu Wand 0.
  * @typedef {'worst' | 'best' | 'value'} Case
  * @typedef {{ where: 'here' | 'elsewhere' | 'first', rest: Rest, awayCm: number, turned: boolean, area: Polygon }} Erecting
@@ -34,11 +35,14 @@ import { axes, boundsOf, clip, distanceFromOrigin, rectangle, separation } from 
  *   | { code: 'no_floor', needCm: number }
  *   | { code: 'assembly_unknown' }
  * ) & { verdict: Verdict | null }} Finding
- * @typedef {{ verdict: Verdict | null, finding: Finding, erecting: Erecting | null, blockedWindows: string[] }} PlaceResult
+ * @typedef {{ verdict: Verdict | null, finding: Finding, erecting: Erecting | null, blockedWindows: string[],
+ *   blockedFront: number | 'wall' | null }} PlaceResult `blockedFront`: was vor Türen oder Schubladen steht
  */
 
 /** So viel Platz soll vor einer Tür bleiben, die nach außen aufgeht. Annahme, nicht gemessen. */
 export const DOOR_PASSAGE_CM = 60;
+/** So viel Platz brauchen Schranktüren und Schubladen ungefähr. Annahme, nur für einen Hinweis. */
+export const FRONT_CLEAR_CM = 50;
 /** Raster, in dem freie Stellen zum Aufrichten gesucht werden. Gröber fände Lücken nicht, feiner bringt nur Rechenzeit. */
 const SEARCH_STEP_CM = 10;
 /** Einen stehenden Schrank zu drehen ist mühsamer als ihn zu schieben. So viel weiter darf eine gerade Stelle weg sein. Annahme. */
@@ -307,16 +311,24 @@ export function createPlaceCheck(room, size) {
   }
 
   /** Höhe an der geplanten Stelle. @param {Placed} item @param {Polygon} polygon @returns {Finding} */
-  function checkStanding({ body, x, y, z }, polygon) {
+  function checkStanding({ body, x, y, z, rot }, polygon) {
     const near = nearSides(x, y);
-    const rest = restOver([...roomNames, 'height'], (pick) => above(planesFor(pick, ...near), polygon, z + large(body.h, pick('height'))));
-    const planes = planesFor(() => 'worst', ...near);
-    const top = z + large(body.h, 'worst');
-    const flat = planes[0].z - top;
+    const { low } = body;
+    const back = low ? Math.min(low.backCm, body.d.cm) : 0;
+    const [, front] = axes(rot);
+    const shift = (body.d.cm - back) / 2;
+    const rear = low ? rectangle(x - front[0] * shift, y - front[1] * shift, body.w.cm, back, rot) : polygon;
+    /** @param {import('./room.js').Plane[]} planes @param {(name: string) => Case} pick */
+    const air = (planes, pick) => Math.min(above(planes, rear, z + large(body.h, pick('height'))),
+      low ? above(planes, polygon, z + large(low.h, pick('frontHeight'))) : Infinity);
+    const rest = restOver([...roomNames, 'height', ...(low ? ['frontHeight'] : [])], (pick) => air(planesFor(pick, ...near), pick));
+    const worstCase = () => /** @type {const} */ ('worst');
+    const planes = planesFor(worstCase, ...near);
+    const flat = air([planes[0]], worstCase);
     // Wie weit weg von der einen Schräge wäre genug Platz? Bei mehreren hilft keine einfache Antwort.
-    const tooLow = planes.slice(1).filter((plane) => above([plane], polygon, top) < RESERVE_CM);
+    const tooLow = planes.slice(1).filter((plane) => air([plane], worstCase) < RESERVE_CM);
     const moveCm = tooLow.length === 1 && flat >= RESERVE_CM
-      ? (RESERVE_CM - above(tooLow, polygon, top)) / Math.hypot(tooLow[0].kx, tooLow[0].ky) : null;
+      ? (RESERVE_CM - air(tooLow, worstCase)) / Math.hypot(tooLow[0].kx, tooLow[0].ky) : null;
     return { code: 'stand', verdict: classify(rest), rest, sloped: rest.min < flat - FLOAT_NOISE_CM, moveCm };
   }
 
@@ -418,6 +430,18 @@ export function createPlaceCheck(room, size) {
     });
   }
 
+  /** Was steht vor Türen oder Schubladen? @param {Placed} item @param {Placed[]} others @param {Polygon[]} obstacles */
+  function checkFront({ body, x, y, z, rot }, others, obstacles) {
+    if (!body.opensFront) return null;
+    const [, front] = axes(rot);
+    const reach = (body.d.cm + FRONT_CLEAR_CM) / 2;
+    const zone = rectangle(x + front[0] * reach, y + front[1] * reach, body.w.cm, FRONT_CLEAR_CM, rot);
+    const other = obstacles.findIndex((obstacle, i) => others[i].z < z + body.h.cm && z < others[i].z + others[i].body.h.cm
+      && separation(zone, obstacle) < -FLOAT_NOISE_CM);
+    if (other >= 0) return other;
+    return isInside(zone, 'value', false, false) ? null : 'wall';
+  }
+
   /** @param {Placed} item @returns {Polygon} */
   const footprint = ({ body, x, y, rot }) => rectangle(x, y, body.w.cm, body.d.cm, rot);
 
@@ -453,6 +477,7 @@ export function createPlaceCheck(room, size) {
         finding,
         erecting: erect && 'erecting' in erect ? erect.erecting : null,
         blockedWindows,
+        blockedFront: checkFront(item, others, obstacles),
       };
     },
   };

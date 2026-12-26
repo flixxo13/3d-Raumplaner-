@@ -22,7 +22,7 @@ export const exampleProject = () => ({
     },
   } },
   items: {
-    bed: { name: 'Bett', kind: 'bed', w: exact(140), d: exact(205), h: exact(85), assembled: 'placed' },
+    bed: { name: 'Bett', kind: 'bed', w: exact(140), d: exact(205), h: exact(85), frontH: exact(50), assembled: 'placed' },
     wardrobe: { name: 'Schrank', kind: 'wardrobe', w: exact(150), d: exact(60), h: exact(200), assembled: 'lying' },
     dresser: { name: 'Kommode', kind: 'dresser', w: about(100), d: about(45), h: about(80), assembled: 'placed' },
   },

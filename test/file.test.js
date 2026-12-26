@@ -10,7 +10,7 @@ const cm = (value, src = 'measured') => ({ cm: value, src });
 
 // Nutzt jedes Feld des Datenvertrags, auch solche, die die Seite noch nicht zeigt.
 const full = () => ({
-  schemaVersion: 2,
+  schemaVersion: 3,
   rooms: {
     r1: {
       outline: [[0, 0], [400, 0], [400, 350], [0, 350]], outlineSrc: 'measured',
@@ -26,6 +26,7 @@ const full = () => ({
   items: {
     i1: { name: 'Schrank „Groß“ 🚪', kind: 'wardrobe', w: cm(150, 'spec'), d: cm(60, 'spec'), h: cm(236, 'spec'), assembled: 'lying', assemblyHeight: cm(245) },
     i2: { name: '<b>Regal</b>', d: cm(30), h: cm(200), assembled: 'standing' },
+    i3: { name: 'Bett', kind: 'bed', w: cm(140), d: cm(205), h: cm(110), frontH: cm(50), assembled: 'placed' },
   },
   layouts: { l1: { roomId: 'r1', placements: [{ itemId: 'i1', x: 75, y: 30, z: 0, rot: 90 }] } },
 });
@@ -97,7 +98,7 @@ const rejected = {
   'null': ['null', 'not_a_project'],
   'Liste': ['[]', 'not_a_project'],
   'fremdes JSON': [{ name: 'x' }, 'not_a_project'],
-  'neuere Version': [changed((p) => { p.schemaVersion = 3; }), 'newer_version'],
+  'neuere Version': [changed((p) => { p.schemaVersion = 4; }), 'newer_version'],
   'unbekannte Version': [changed((p) => { p.schemaVersion = 0; }), 'schema'],
   'unbekanntes Feld': [changed((p) => { p.items.i1.color = 'rot'; }), 'schema'],
   'fehlendes Feld': [changed((p) => { delete p.items.i1.h; }), 'schema'],
@@ -109,15 +110,16 @@ const rejected = {
   'ungültige ID': [changed((p) => { p.items['1 <x>'] = p.items.i2; }), 'schema'],
   'kein Raum': [changed((p) => { p.rooms = {}; }), 'schema'],
   '21 Räume': [changed((p) => { for (let i = 3; i <= 21; i++) p.rooms[`r${i}`] = p.rooms.r2; }), 'schema'],
-  '501 Möbel': [changed((p) => { for (let i = 3; i <= 501; i++) p.items[`i${i}`] = p.items.i2; }), 'schema'],
+  '501 Möbel': [changed((p) => { for (let i = 4; i <= 501; i++) p.items[`i${i}`] = p.items.i2; }), 'schema'],
   'Tür mit Brüstung': [changed((p) => { p.rooms.r1.openings.door1.sill = cm(90); }), 'schema'],
   'Fenster mit Türband': [changed((p) => { p.rooms.r1.openings.window1.hinge = 'end'; }), 'schema'],
   'unbekannte Öffnung': [changed((p) => { p.rooms.r1.openings.door1.type = 'luke'; }), 'schema'],
-  'Version 2 mit alter Liste': [changed((p) => { p.rooms.r1.openings = []; }), 'schema'],
+  'neue Version mit alter Liste': [changed((p) => { p.rooms.r1.openings = []; }), 'schema'],
   'Tür an fehlender Wand': [changed((p) => { p.rooms.r1.openings.door1.wall = 4; }), 'rules'],
   'Tür ohne Wände': [changed((p) => { delete p.rooms.r1.outline; p.rooms.r1.slopes = []; }), 'rules'],
   'Tür länger als die Wand': [changed((p) => { p.rooms.r1.openings.door1.from.cm = 300; }), 'rules'],
   'Tür und Fenster überlappen': [changed((p) => { p.rooms.r1.openings.window1.from.cm = 50; }), 'rules'],
+  'vorn höher als ganz': [changed((p) => { p.items.i3.frontH.cm = 111; }), 'rules'],
   'leerer Name': [changed((p) => { p.items.i1.name = '  '; }), 'rules'],
   'Montagehöhe unter Schrankhöhe': [changed((p) => { p.items.i1.assemblyHeight.cm = 230; }), 'rules'],
   'Schräge an fehlender Wand': [changed((p) => { p.rooms.r1.slopes[0].wall = 4; }), 'rules'],
@@ -139,10 +141,17 @@ test('Alte Datei aus Version 1 bleibt lesbar, alle Angaben bleiben', () => {
   assert.equal(old.schemaVersion, 1);
   const { project, error } = parseProject(bytes);
   assert.equal(error, null);
-  assert.equal(project.schemaVersion, 2);
+  assert.equal(project.schemaVersion, 3);
   for (const room of Object.values(old.rooms)) room.openings = {};
-  assert.deepEqual(project, { ...old, schemaVersion: 2 });
+  assert.deepEqual(project, { ...old, schemaVersion: 3 });
   assert.equal(serialize(parse(serialize(project)).project), serialize(project));
+});
+
+test('Datei aus Version 2 bleibt lesbar, alle Angaben bleiben', () => {
+  const old = changed((p) => { p.schemaVersion = 2; delete p.items.i3.frontH; });
+  const { project, error } = parse(old);
+  assert.equal(error, null);
+  assert.deepEqual(project, { ...old, schemaVersion: 3 });
 });
 
 test('Version 1 mit unerlaubtem Inhalt wird nicht durch das Anheben gültig', () => {

@@ -165,6 +165,7 @@ export function createPlannerRoom(room, size, materials) {
     }
 
     const mark = label(name);
+    mark.scale.setScalar(Math.max(0.3, Math.max(w, l) * 0.0006)); // In großen Räumen steht die Kamera weiter weg.
     mark.position.set(...toScene([
       start[0] + (along[0] * length) / 2 - inward[0] * (WALL_CM + 24), start[1] + (along[1] * length) / 2 - inward[1] * (WALL_CM + 24), 0,
     ]));

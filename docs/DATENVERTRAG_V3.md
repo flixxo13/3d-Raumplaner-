@@ -1,4 +1,4 @@
-# Datenvertrag v2
+# Datenvertrag v3
 
 Typen: `src/data/contract.js`. Schema: `src/data/project.schema.json`. Alle Längen in cm, alle Winkel in Grad.
 
@@ -10,7 +10,7 @@ Typen: `src/data/contract.js`. Schema: `src/data/project.schema.json`. Alle Län
 
 | Feld | Pflicht | Bedeutung |
 |---|---|---|
-| `schemaVersion` | ja | `2` |
+| `schemaVersion` | ja | `3` |
 | `rooms.<id>.height` | ja | Raumhöhe |
 | `rooms.<id>.outline` | nein | Eckpunkte im Uhrzeigersinn, Wand `i` läuft von Punkt `i` zum nächsten |
 | `rooms.<id>.outlineSrc` | nein | Herkunft der Wandlängen. Fehlt sie, rechnet die Prüfung mit „geschätzt“ |
@@ -18,8 +18,9 @@ Typen: `src/data/contract.js`. Schema: `src/data/project.schema.json`. Alle Län
 | `rooms.<id>.slopes` | ja | Liste aus `wall`, `knee` (Kniestock), `angle` (Neigung), beide mit Herkunft |
 | `rooms.<id>.openings.<id>` | nein | Tür oder Fenster, siehe unten. `openings` selbst ist Pflicht, auch leer: `{}` |
 | `items.<id>.name` | ja | Anzeigename |
-| `items.<id>.kind` | nein | Möbelart, bestimmt nur das Aussehen |
+| `items.<id>.kind` | nein | Möbelart, bestimmt Aussehen, Hinweise und ob `frontH` zählt |
 | `items.<id>.h`, `d` | ja | Höhe, Tiefe |
+| `items.<id>.frontH` | nein | nur Bett und Sofa: Höhe ohne Kopfteil oder Rückenlehne, nie größer als `h` |
 | `items.<id>.w` | nein | Breite, für die Höhenprüfung nicht nötig |
 | `items.<id>.assembled` | ja | `lying` (liegend aufbauen, dann aufrichten), `standing` (im Stehen aufbauen) oder `placed` (nur hinstellen) |
 | `items.<id>.assemblyHeight` | nein | nötige Raumhöhe für stehenden Aufbau laut Hersteller |
@@ -61,4 +62,4 @@ Typen: `src/data/contract.js`. Schema: `src/data/project.schema.json`. Alle Län
 - **Browser:** Der letzte geprüfte Stand liegt in IndexedDB, Datenbank `umzugs-check`. Bei zwei offenen Tabs gilt der zuletzt gespeicherte.
 - **Eingabeseite:** Sie zeigt den ersten Raum und das erste Möbelstück, das aufgebaut werden muss. Alles andere in der Datei bleibt erhalten.
 - **Zimmerseite:** Sie zeigt den ersten Raum und seine erste Aufstellung. Bisher gehen nur Rechtecke mit der Ecke bei 0, 0.
-- **Alte Dateien:** `validateProject` in `src/data/file.js` hebt Version 1 an: `openings` wird von einer leeren Liste zu `{}`, sonst ändert sich nichts. Testdatei: `test/fixtures/projekt-v1.json`. Eine ältere Seite kann Dateien aus Version 2 nicht lesen und sagt das.
+- **Alte Dateien:** `validateProject` in `src/data/file.js` hebt Version 1 an: `openings` wird von einer leeren Liste zu `{}`, sonst ändert sich nichts. Version 2 kannte nur `frontH` nicht. Testdatei: `test/fixtures/projekt-v1.json`. Eine ältere Seite kann Dateien aus Version 3 nicht lesen und sagt das.

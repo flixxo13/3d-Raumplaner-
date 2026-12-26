@@ -28,4 +28,4 @@ Node 22.24.0, siehe `.node-version`.
 | `src/view3d` | 3D-Ansicht, einziger Ort mit Three.js |
 | `src/ui` | Seite und Texte |
 
-Weiter: [Eigenes Zimmer](docs/EIGENES_ZIMMER.md) · [Musterzimmer](docs/MUSTERZIMMER.md) · [Datenvertrag](docs/DATENVERTRAG_V2.md) · [Testergebnisse](TESTS.md) · [Fremde Bestandteile](ASSETS.md)
+Weiter: [Eigenes Zimmer](docs/EIGENES_ZIMMER.md) · [Musterzimmer](docs/MUSTERZIMMER.md) · [Datenvertrag](docs/DATENVERTRAG_V3.md) · [Testergebnisse](TESTS.md) · [Fremde Bestandteile](ASSETS.md)

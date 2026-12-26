@@ -23,8 +23,11 @@ const PIXEL_RATIO = { low: 1, medium: 1.5, high: 2 };
 /** So viel größer als das Möbel ist die Fläche, die ein Finger trifft, in Metern je Seite. */
 const TOUCH_MARGIN = 0.04;
 
-/** @param {HTMLCanvasElement} canvas @param {() => void} onChange die Ansicht muss neu gezeichnet werden */
-export function createPlannerView(canvas, onChange) {
+/**
+ * @param {HTMLCanvasElement} canvas @param {() => void} onChange die Ansicht muss neu gezeichnet werden
+ * @param {() => void} onCameraMoved jemand hat die Kamera bewegt
+ */
+export function createPlannerView(canvas, onChange, onCameraMoved) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -74,8 +77,18 @@ export function createPlannerView(canvas, onChange) {
   let pieces = [];
   /** @type {'overview' | 'top'} */
   let viewpoint = 'overview';
+  /** Hat jemand die Kamera selbst bewegt? Bloßes Antippen zählt nicht. */
   let touched = false;
-  controls.addEventListener('start', () => { touched = true; });
+  let interacting = false;
+  controls.addEventListener('start', () => { interacting = true; });
+  controls.addEventListener('end', () => { interacting = false; });
+  controls.addEventListener('change', () => {
+    if (!interacting || touched) return;
+    touched = true;
+    onCameraMoved();
+  });
+  /** Bildschirm und der Teil davon, den keine Bedienung verdeckt, in Pixeln. */
+  let screen = { width: 1, height: 1, free: { left: 0, top: 0, right: 1, bottom: 1 } };
 
   // Auswahl: Rahmen am Boden und Kanten in der Farbe des Urteils.
   const frameMaterial = new MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false });
@@ -155,19 +168,33 @@ export function createPlannerView(canvas, onChange) {
     // Fast senkrecht: Genau senkrecht wüsste die Kamera nicht, wo oben ist.
     const direction = next === 'top' ? new Vector3(0, 1, 0.0001).normalize() : bestDirection(shownRoom);
     const center = new Vector3(extent.x / 2, next === 'top' ? 0 : extent.y * 0.36, extent.z / 2);
-    const half = Math.tan((camera.fov * Math.PI) / 360);
-    const right = new Vector3(direction.z, 0, -direction.x).normalize();
-    const up = direction.clone().cross(right);
-    let distance = 0;
-    const margin = next === 'top' ? 0.35 : 0.2; // Platz für die Buchstaben neben den Wänden.
-    for (const x of [-margin, extent.x + margin]) for (const y of [0, extent.y]) for (const z of [-margin, extent.z + margin]) {
-      const corner = new Vector3(x, y, z).sub(center);
-      const depth = corner.dot(direction);
-      distance = Math.max(distance, depth + Math.abs(corner.dot(right)) / (half * camera.aspect), depth + Math.abs(corner.dot(up)) / (half * 0.8));
-    }
-    const tight = next === 'overview' && camera.aspect < 1 ? 0.95 : 1;
+    const { width, height, free } = screen;
+    camera.clearViewOffset();
     controls.target.copy(center);
-    camera.position.copy(center).addScaledVector(direction, distance * tight);
+    const margin = 0.15; // Wandstärke
+    const corners = [-margin, extent.x + margin].flatMap((x) => [0, extent.y].flatMap((y) => [-margin, extent.z + margin].map((z) => new Vector3(x, y, z))));
+    /** Umriss des Zimmers auf dem Bildschirm, wenn die Kamera so weit weg steht. @param {number} distance */
+    const outline = (distance) => {
+      camera.position.copy(center).addScaledVector(direction, distance);
+      camera.lookAt(center);
+      camera.updateMatrixWorld();
+      const points = corners.map((corner) => corner.clone().project(camera));
+      const xs = points.map(({ x }) => ((x + 1) / 2) * width);
+      const ys = points.map(({ y }) => ((1 - y) / 2) * height);
+      return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+    };
+    // Näher heißt größer: Die kleinste Entfernung suchen, bei der das Zimmer in den freien Bereich passt.
+    let near = extent.length() / 2 + 0.5;
+    let far = near * 12;
+    for (let i = 0; i < 24; i++) {
+      const middle = (near + far) / 2;
+      const { x0, x1, y0, y1 } = outline(middle);
+      if (x1 - x0 <= free.right - free.left && y1 - y0 <= free.bottom - free.top) far = middle;
+      else near = middle;
+    }
+    const { x0, x1, y0, y1 } = outline(far);
+    controls.maxDistance = Math.max(controls.maxDistance, far * 1.5);
+    camera.setViewOffset(width, height, (x0 + x1 - free.left - free.right) / 2, (y0 + y1 - free.top - free.bottom) / 2, width, height);
     controls.update();
     touched = false;
     onChange();
@@ -247,15 +274,18 @@ export function createPlannerView(canvas, onChange) {
       onChange();
     },
 
-    /** @param {number} width @param {number} height @param {[number, number]} shift so viele Pixel rückt die Bildmitte nach links und oben, weg von der Bedienung */
-    resize(width, height, shift) {
+    /** @param {number} width @param {number} height @param {typeof screen.free} free Bereich, den keine Bedienung verdeckt */
+    resize(width, height, free) {
       renderer.setSize(width, height, false);
+      screen = { width, height, free };
       camera.aspect = width / height;
-      camera.setViewOffset(width, height, ...shift, width, height);
+      camera.updateProjectionMatrix();
+      if (camera.view) camera.setViewOffset(width, height, camera.view.offsetX, camera.view.offsetY, width, height);
       if (!touched) resetCamera();
       onChange();
     },
 
+    get cameraMoved() { return touched; },
     get viewpoint() { return viewpoint; },
     resetCamera,
     /** Der Finger gehört gerade einem Möbel, die Kamera hält still. @param {boolean} enabled */

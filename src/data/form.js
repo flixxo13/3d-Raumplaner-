@@ -43,7 +43,7 @@ export function readLength({ label, min, max }, text) {
 }
 
 /**
- * Prüft die Eingaben und baut daraus ein Projekt nach Datenvertrag v2.
+ * Prüft die Eingaben und baut daraus ein Projekt nach Datenvertrag v3.
  * Bei mindestens einem Fehler gibt es kein Projekt.
  * Mit `base` ändert es nur Raum und Möbel, die die Seite zeigt. Alles andere bleibt erhalten.
  *
@@ -85,6 +85,8 @@ export function readForm(values, base = null) {
   const { roomId, itemId = 'i1' } = base ? shownIds(base) : { roomId: 'r1' };
   /** @type {import('./contract.js').Item} */
   const item = { ...(base?.items[itemId] ?? { name: 'Schrank', kind: 'wardrobe' }), d, h, assembled };
+  // Passt die unsichtbare niedrigere Höhe nicht mehr zum Möbel, ist sie veraltet.
+  if (item.frontH && item.frontH.cm > h.cm) delete item.frontH;
   if (assembled === 'standing') {
     if ((values.assemblyHeight ?? '').trim() === '') {
       delete item.assemblyHeight;
