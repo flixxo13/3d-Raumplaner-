@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { exposureFor, planningExposure, reflectionStrength, resolveLight } from '../src/core/daylight.js';
+import { clothDimming, exposureFor, outsideDimming, planningExposure, reflectionStrength, resolveLight } from '../src/core/daylight.js';
 import { createLightField } from '../src/core/light-field.js';
 
 /** @typedef {import('../src/core/light-field.js').LightScene} LightScene */
@@ -113,6 +113,22 @@ test('Im eigenen Zimmer bleibt auch die dunkelste Nacht erkennbar, gut beleuchte
   assert.ok(shown(0.3, 1) > shown(0.03, 1), 'mehr Licht bleibt heller');
   assert.ok(Math.abs(shown(0.24, 1) / (0.24 * exposureFor(0.24)) - 1) < 0.06);
   assert.ok(Number.isFinite(planningExposure(0, 0)));
+});
+
+test('Himmel und Rollo leuchten nicht, wenn die Belichtung ein dunkles Zimmer anhebt', () => {
+  // Mittleres Licht im Zimmer, Himmelslicht, Himmel im Fenster und Leuchten des Rollos
+  const night = resolveLight(-30, false);
+  const day = resolveLight(35, false);
+  for (const mean of [0.00001, 0.0007, 0.02]) {
+    const exposure = planningExposure(mean, night.sky[1]);
+    assert.ok(night.view[1] * 0.6 * exposure * outsideDimming(exposure, night.sky[1]) < 0.06, `Nachthimmel bei ${mean}`);
+    const glow = 0.0113 * night.sky[1];
+    assert.ok(glow * exposure * clothDimming(exposure, glow, night.sky[1]) < 0.12, `Rollo nachts bei ${mean}`);
+  }
+  const exposure = planningExposure(0.0006, day.sky[1]);
+  const cloth = 0.0113 * exposure * clothDimming(exposure, 0.0113, day.sky[1]);
+  assert.ok(cloth > 0.3 && cloth < 0.6, `Rollo am Tag: ${cloth}`);
+  assert.equal(outsideDimming(1, 1), 1, 'im hellen Zimmer bleibt der Himmel, wie er ist');
 });
 
 test('Spiegelungen überstrahlen ein schwach beleuchtetes Zimmer nicht', () => {

@@ -28,7 +28,7 @@ export function windowEnvironment(renderer) {
 /** Himmel und Horizont, nur durch ein Fenster zu sehen. */
 export function outsideMaterial() {
   return new ShaderMaterial({
-    uniforms: { sky: { value: new Color() }, low: { value: new Color() } },
+    uniforms: { sky: { value: new Color() }, low: { value: new Color() }, dimming: { value: 1 } },
     vertexShader: /* glsl */`
       varying vec3 vWorld;
       void main() {
@@ -39,6 +39,7 @@ export function outsideMaterial() {
     fragmentShader: /* glsl */`
       uniform vec3 sky;
       uniform vec3 low;
+      uniform float dimming;
       varying vec3 vWorld;
       void main() {
         vec3 ray = normalize(vWorld - cameraPosition);
@@ -52,7 +53,7 @@ export function outsideMaterial() {
         vec3 meadow = light * mix(vec3(0.34, 0.36, 0.3), vec3(0.25, 0.27, 0.21), smoothstep(-0.05, -0.7, ray.y));
         vec3 ground = mix(meadow, light * vec3(0.12, 0.15, 0.11), smoothstep(-0.06, -0.045, ray.y));
         color = mix(ground, color, smoothstep(trees - edge, trees + edge, ray.y));
-        gl_FragColor = vec4(color * 0.6, 1.0);
+        gl_FragColor = vec4(color * 0.6 * dimming, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

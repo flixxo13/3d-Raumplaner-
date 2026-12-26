@@ -144,6 +144,15 @@ test('Rückseiten an der Wand sind nie ganz schwarz', () => {
   assert.ok(at(field, light, faceKeys.item('b', 0, 1, -1), 0, 100) >= 0.5 * mean);
 });
 
+test('Die Laibung dicht am Glas überstrahlt nicht, auch wenn das Zimmer sonst dunkel ist', () => {
+  const field = createRoomLight(scene({}, 0.7), detail);
+  const { light, mean } = field.solve({ ...off, sky: WHITE, blind: 1 });
+  for (const face of field.faces.filter(({ key }) => key.startsWith('window:'))) {
+    const own = Math.max(...light.subarray(face.start * 3, (face.start + face.cols * face.rows) * 3));
+    assert.ok(own <= mean * 5.001, `${face.key}: ${own / mean} mal so hell wie das Zimmer`);
+  }
+});
+
 test('Große Zimmer bekommen gröbere Felder statt mehr', () => {
   const size = { w: 1500, l: 1500 };
   const field = createRoomLight(scene({ size, planes: ceilingPlanes(size, 300, []) }), { rays: 8, columns: 1 });
