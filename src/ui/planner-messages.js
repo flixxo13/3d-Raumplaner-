@@ -1,5 +1,5 @@
 import { RESERVE_CM } from '../core/height.js';
-import { DOOR_PASSAGE_CM } from '../core/place.js';
+import { DOOR_PASSAGE_CM, RADIATOR_CLEAR_CM } from '../core/place.js';
 import { hasLowFront, unusualSize } from '../data/item-form.js';
 import { WALL_NAMES } from '../data/room-form.js';
 import { down, format, up } from './messages.js';
@@ -17,6 +17,7 @@ const MEASURES = {
   roomHeight: 'die Raumhöhe', knee: 'der Kniestock', angle: 'die Neigung der Schräge', roomSize: 'die Länge der Wände',
   frontHeight: 'die Höhe ohne Kopfteil oder Lehne', height: 'die Höhe des Möbels', depth: 'die Tiefe des Möbels', assemblyHeight: 'die Montagehöhe',
   itemSize: 'Breite und Tiefe des Möbels', otherSize: 'die Größe der Nachbarmöbel',
+  corner: 'die Länge der Wände an der inneren Ecke', radiator: 'Lage und Größe des Heizkörpers',
   doorWidth: 'die Türbreite', doorFrom: 'der Abstand der Tür von der Ecke',
 };
 
@@ -53,6 +54,7 @@ function explain(finding, other, item) {
   const { rest } = finding;
   const missing = format(-rest.nominal);
   if (code === 'outside') return { reason: `Ragt ${missing} cm über Wand ${WALL_NAMES[finding.wall]} hinaus.`, advice: '' };
+  if (code === 'radiator') return { reason: `Steckt ${missing} cm im Heizkörper.`, advice: '' };
   if (code === 'overlap') return { reason: `Steckt ${missing} cm in „${other}“.`, advice: '' };
 
   const place = {
@@ -97,18 +99,19 @@ function explain(finding, other, item) {
  * Kurzes Urteil für die Karte im Zimmer.
  * @param {PlaceResult} result @param {string} other @param {Item} item @param {string} front was vor Türen oder Schubladen steht @returns {Message}
  */
-export function describePlace({ verdict, finding, erecting, blockedWindows }, other, item, front) {
+export function describePlace({ verdict, finding, erecting, blockedWindows, nearRadiator }, other, item, front) {
   const { reason, advice } = explain(finding, other, item);
   const unusual = unusualSize(item.kind, item.d.cm, item.h.cm);
   const byFront = front && verdict !== 'no_fit' ? `Direkt davor steht ${front}, ${item.kind === 'dresser' ? 'Schubladen' : 'Türen'} gehen vielleicht nicht ganz auf.` : '';
   // Ein Umweg beim Aufrichten hilft nur, wenn das Möbel hier auch stehen kann.
   const way = erecting && erecting.where !== 'here' && verdict !== 'no_fit' && erecting.rest.max >= 0 ? detour(erecting) : '';
   const byWindow = blockedWindows.length && verdict !== 'no_fit' ? 'Steht vor dem Fenster, es geht vielleicht nicht mehr ganz auf.' : '';
+  const byRadiator = nearRadiator && verdict !== 'no_fit' ? `Steht dicht am Heizkörper. Empfohlen sind ${RADIATOR_CLEAR_CM} cm Abstand, damit die Wärme in den Raum kommt.` : '';
   const isDetour = verdict === 'fits' && way !== '';
   return {
     ...(isDetour ? DETOUR : LOOKS[verdict ?? 'none']),
-    title: isDetour ? 'Passt mit Umweg' : ['overlap', 'outside'].includes(finding.code) ? 'Hier kein Platz' : verdict ? TITLES[verdict] : 'Noch kein Urteil',
+    title: isDetour ? 'Passt mit Umweg' : ['overlap', 'outside', 'radiator'].includes(finding.code) ? 'Hier kein Platz' : verdict ? TITLES[verdict] : 'Noch kein Urteil',
     reason: isDetour ? 'Hier kann es stehen, lässt sich hier aber nicht sicher aufbauen.' : reason,
-    advice: unusual || [way, advice, byFront, byWindow].filter(Boolean).join(' '),
+    advice: unusual || [way, advice, byFront, byWindow, byRadiator].filter(Boolean).join(' '),
   };
 }

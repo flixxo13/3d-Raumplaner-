@@ -1,4 +1,4 @@
-import { bottomOf, ceilingFaces, lowestAt, nominalPlanes, planeAt, wallFrame } from './room.js';
+import { bottomOf, ceilingFaces, lowestAt, nominalPlanes, planeAt, wallFrame, wallsOf } from './room.js';
 
 /**
  * Was am Zimmer selbst liegt unter dem Finger? Alles im Grundriss in cm, unabhängig von der Darstellung.
@@ -7,8 +7,8 @@ import { bottomOf, ceilingFaces, lowestAt, nominalPlanes, planeAt, wallFrame } f
  * @typedef {{ origin: Point3, direction: Point3 }} Ray Richtung mit Länge 1
  * @typedef {import('./room.js').Room} Room
  * @typedef {import('./room.js').Size} Size
- * @typedef {{ kind: 'wall', wall: number, at: number | null } | { kind: 'opening', id: string } | { kind: 'slope', index: number }} Part
- *   `at`: angetippte Stelle, gemessen vom Anfang der Wand
+ * @typedef {{ kind: 'wall', wall: number, at: number | null } | { kind: 'opening', id: string } | { kind: 'slope', index: number } | { kind: 'corner' }} Part
+ *   `at`: angetippte Stelle, gemessen vom Anfang der Wand. `corner`: die fehlende Ecke eines L
  * @typedef {{ part: Part, z: number, distance: number }} PartHit `z`: Höhe der getroffenen Stelle
  */
 
@@ -32,6 +32,32 @@ function onWall(size, wall, [x, y, z]) {
 }
 
 /**
+ * Entfernung bis zu einem Heizkörper, etwas größer gerechnet als er ist. Null, wenn der Strahl vorbeigeht.
+ * @param {Size} size @param {import('./room.js').Radiator} radiator @param {Ray} ray
+ */
+function radiatorDistance(size, { wall, from, width, height, sill, depth }, ray) {
+  const start = onWall(size, wall, ray.origin);
+  const ahead = onWall(size, wall, pointAt(ray, 1));
+  let near = 0;
+  let far = Infinity;
+  for (const [axis, low, high] of /** @type {const} */ ([
+    ['s', from.cm, from.cm + width.cm], ['t', 0, depth.cm], ['z', sill.cm, sill.cm + height.cm],
+  ])) {
+    const speed = ahead[axis] - start[axis];
+    const margin = axis === 't' ? 0 : OPENING_MARGIN_CM;
+    const [a, b] = [low - margin, high + margin].map((edge) => (edge - start[axis]) / speed).sort((p, q) => p - q);
+    // Genau längs der Fläche: Entweder liegt der Strahl ganz dazwischen oder ganz daneben.
+    if (Math.abs(speed) < 1e-12) {
+      if (start[axis] < low - margin || start[axis] > high + margin) return null;
+      continue;
+    }
+    near = Math.max(near, a);
+    far = Math.min(far, b);
+  }
+  return near <= far ? near : null;
+}
+
+/**
  * @param {Room} room @param {Size} size @param {Ray} ray
  * @param {{ hidden: boolean[], fromAbove: boolean, wallCm: number, selectedId: string | null }} view
  *   `hidden`: ausgeblendete Wände. Nur eine ausgewählte Öffnung bleibt dort greifbar, denn ihr Rahmen ist zu sehen.
@@ -51,7 +77,7 @@ export function pickPart(room, size, ray, { hidden, fromAbove, wallCm, selectedI
   /** @param {number} wall @param {number} s @param {number} z @param {boolean} anyHeight */
   const openingAt = (wall, s, z, anyHeight) => Object.entries(room.openings).find(([, opening]) => {
     const low = bottomOf(opening);
-    return opening.wall === wall
+    return opening.wall === wall && opening.type !== 'radiator'
       && s >= opening.from.cm - OPENING_MARGIN_CM && s <= opening.from.cm + opening.width.cm + OPENING_MARGIN_CM
       && (anyHeight || (z >= low - OPENING_MARGIN_CM && z <= low + opening.height.cm + OPENING_MARGIN_CM));
   })?.[0];
@@ -64,7 +90,18 @@ export function pickPart(room, size, ray, { hidden, fromAbove, wallCm, selectedI
     }
   }
 
-  for (let wall = 0; wall < 4; wall++) {
+  /** @type {PartHit | null} */
+  let nearest = null;
+  /** @param {PartHit} next */
+  const offer = (next) => { if (!nearest || next.distance < nearest.distance) nearest = next; };
+
+  // Heizkörper stehen im Zimmer und bleiben zu sehen, auch wenn ihre Wand ausgeblendet ist.
+  for (const [id, opening] of Object.entries(room.openings)) {
+    const distance = opening.type === 'radiator' ? radiatorDistance(size, opening, ray) : null;
+    if (distance !== null) offer({ part: { kind: 'opening', id }, z: Math.max(0, pointAt(ray, distance)[2]), distance });
+  }
+
+  for (const wall of wallsOf(size)) {
     if (hidden[wall]) continue;
     const { start, along, length } = wallFrame(size, wall);
     const top = (/** @type {number} */ s) => {
@@ -84,8 +121,9 @@ export function pickPart(room, size, ray, { hidden, fromAbove, wallCm, selectedI
     }
     if (!hit || hit.s < 0 || hit.s > length) continue;
     const id = openingAt(wall, hit.s, hit.z, fromAbove);
-    return { part: id === undefined ? { kind: 'wall', wall, at: hit.s } : { kind: 'opening', id }, z: Math.max(0, hit.z), distance: hit.distance };
+    offer({ part: id === undefined ? { kind: 'wall', wall, at: hit.s } : { kind: 'opening', id }, z: Math.max(0, hit.z), distance: hit.distance });
   }
+  if (nearest) return nearest;
 
   for (const { plane, polygon } of ceilingFaces(size, planes)) {
     const index = planes.indexOf(plane) - 1;
@@ -132,7 +170,7 @@ export function alongWall(size, wall, z, ray) {
  */
 export function dragAlong(size, current, z, ray, hidden) {
   let best = { wall: current, s: 0, gap: Infinity };
-  for (const wall of [current, 0, 1, 2, 3]) {
+  for (const wall of [current, ...wallsOf(size)]) {
     if (wall !== current && hidden[wall]) continue;
     const found = alongWall(size, wall, z, ray);
     const lead = wall === current || best.wall !== current ? 0 : SWITCH_CM;
@@ -146,8 +184,11 @@ export function dragAlong(size, current, z, ray, hidden) {
  * @param {Room} room @param {Size} size @param {number} x @param {number} y @returns {Part}
  */
 export function nearestPart(room, size, x, y) {
-  const sides = [0, 1, 2, 3].map((wall) => ({ wall, ...onWall(size, wall, [x, y, 0]) })).sort((a, b) => a.t - b.t);
-  const { wall, s } = sides[0];
+  const { wall, s } = wallsOf(size).map((wall) => {
+    const at = onWall(size, wall, [x, y, 0]);
+    const beyond = Math.max(0, -at.s, at.s - wallFrame(size, wall).length);
+    return { wall, s: at.s, away: Math.hypot(beyond, at.t) };
+  }).sort((a, b) => a.away - b.away)[0];
   const id = Object.keys(room.openings).find((key) => {
     const { wall: own, from, width } = room.openings[key];
     return own === wall && s >= from.cm - OPENING_MARGIN_CM && s <= from.cm + width.cm + OPENING_MARGIN_CM;

@@ -1,7 +1,7 @@
-import { bottomOf, nominalPlanes, openingProblem, planeAt, sizeOf, wallFrame } from './room.js';
+import { bottomOf, innerWalls, nominalPlanes, openingProblem, planeAt, sizeOf, wallFrame } from './room.js';
 
 /**
- * Türen, Fenster und Schrägen direkt an der Wand einbauen und verschieben.
+ * Türen, Fenster, Heizkörper und Schrägen direkt an der Wand einbauen und verschieben.
  *
  * @typedef {import('./room.js').Room} Room
  * @typedef {import('./room.js').Opening} Opening
@@ -13,6 +13,10 @@ const DOORS = [{ width: 86, height: 200 }, { width: 74, height: 195 }];
 const WINDOWS = [
   { width: 120, height: 120, sill: 90 }, { width: 80, height: 80, sill: 90 },
   { width: 60, height: 60, sill: 60 }, { width: 50, height: 40, sill: 40 },
+];
+/** `depth` samt dem üblichen Spalt zur Wand. */
+const RADIATORS = [
+  { width: 100, height: 60, sill: 10, depth: 15 }, { width: 60, height: 60, sill: 10, depth: 15 }, { width: 40, height: 40, sill: 10, depth: 15 },
 ];
 /** Startwerte einer Schräge. Der Kniestock steigt in Schritten, bis vorhandene Türen und Fenster darunter passen. */
 const SLOPE = { knee: 100, step: 10, deg: 45 };
@@ -58,14 +62,18 @@ export function nearestFrom(room, opening, wall, wanted, ownId = '') {
 }
 
 /**
- * Neue Tür oder neues Fenster mit üblicher Größe, mittig zur gewünschten Stelle. Null, wenn an der Wand kein Platz ist.
+ * Neue Tür, neues Fenster oder neuer Heizkörper mit üblicher Größe, mittig zur gewünschten Stelle. Null, wenn an der Wand kein Platz ist.
  * @param {Room} room @param {Opening['type']} type @param {number} wall @param {number} middle @returns {Opening | null}
  */
 export function newOpening(room, type, wall, middle) {
   /** @type {Opening[]} */
   const tries = type === 'door'
     ? DOORS.map(({ width, height }) => ({ type: 'door', wall, from: about(0), width: about(width), height: about(height), hinge: 'start', opens: 'in' }))
-    : WINDOWS.map(({ width, height, sill }) => ({ type: 'window', wall, from: about(0), width: about(width), height: about(height), sill: about(sill) }));
+    : type === 'window'
+      ? WINDOWS.map(({ width, height, sill }) => ({ type: 'window', wall, from: about(0), width: about(width), height: about(height), sill: about(sill) }))
+      : RADIATORS.map(({ width, height, sill, depth }) => ({
+        type: 'radiator', wall, from: about(0), width: about(width), height: about(height), sill: about(sill), depth: about(depth),
+      }));
   for (const opening of tries) {
     const from = nearestFrom(room, opening, wall, middle - opening.width.cm / 2);
     if (from !== null) return { ...opening, from: about(from) };
@@ -73,8 +81,10 @@ export function newOpening(room, type, wall, middle) {
   return null;
 }
 
-/** Neue Schräge, unter die alle vorhandenen Türen und Fenster passen. Sonst null. @param {Room} room @param {number} wall @returns {Slope | null} */
+/** Neue Schräge, unter die alles an den Wänden passt. An den inneren Wänden eines L gibt es keine. Sonst null. @param {Room} room @param {number} wall @returns {Slope | null} */
 export function newSlope(room, wall) {
+  const size = sizeOf(room);
+  if (size && innerWalls(size).includes(wall)) return null;
   const knees = [];
   for (let knee = SLOPE.knee; knee < room.height.cm; knee += SLOPE.step) knees.push(knee);
   for (const knee of knees) {

@@ -10,7 +10,7 @@ const cm = (value, src = 'measured') => ({ cm: value, src });
 
 // Nutzt jedes Feld des Datenvertrags, auch solche, die die Seite noch nicht zeigt.
 const full = () => ({
-  schemaVersion: 4,
+  schemaVersion: 5,
   rooms: {
     r1: {
       outline: [[0, 0], [400, 0], [400, 350], [0, 350]], outlineSrc: 'measured',
@@ -105,7 +105,7 @@ const rejected = {
   'null': ['null', 'not_a_project'],
   'Liste': ['[]', 'not_a_project'],
   'fremdes JSON': [{ name: 'x' }, 'not_a_project'],
-  'neuere Version': [changed((p) => { p.schemaVersion = 5; }), 'newer_version'],
+  'neuere Version': [changed((p) => { p.schemaVersion = 6; }), 'newer_version'],
   'unbekannte Version': [changed((p) => { p.schemaVersion = 0; }), 'schema'],
   'unbekanntes Feld': [changed((p) => { p.items.i1.color = 'rot'; }), 'schema'],
   'fehlendes Feld': [changed((p) => { delete p.items.i1.h; }), 'schema'],
@@ -153,9 +153,9 @@ test('Alte Datei aus Version 1 bleibt lesbar, alle Angaben bleiben', () => {
   assert.equal(old.schemaVersion, 1);
   const { project, error } = parseProject(bytes);
   assert.equal(error, null);
-  assert.equal(project.schemaVersion, 4);
+  assert.equal(project.schemaVersion, 5);
   for (const room of Object.values(old.rooms)) room.openings = {};
-  assert.deepEqual(project, { ...old, schemaVersion: 4 });
+  assert.deepEqual(project, { ...old, schemaVersion: 5 });
   assert.equal(serialize(parse(serialize(project)).project), serialize(project));
 });
 
@@ -163,14 +163,14 @@ test('Datei aus Version 2 bleibt lesbar, alle Angaben bleiben', () => {
   const old = changed((p) => { p.schemaVersion = 2; delete p.items.i3.frontH; withoutTransport(p); });
   const { project, error } = parse(old);
   assert.equal(error, null);
-  assert.deepEqual(project, { ...old, schemaVersion: 4 });
+  assert.deepEqual(project, { ...old, schemaVersion: 5 });
 });
 
 test('Datei aus Version 3 bleibt lesbar, Türen und Teile gelten als nicht erfasst', () => {
   const old = changed((p) => { p.schemaVersion = 3; withoutTransport(p); });
   const { project, error } = parse(old);
   assert.equal(error, null);
-  assert.deepEqual(project, { ...old, schemaVersion: 4 });
+  assert.deepEqual(project, { ...old, schemaVersion: 5 });
   assert.equal(project.access, undefined);
 });
 

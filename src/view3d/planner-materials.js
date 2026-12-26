@@ -52,6 +52,7 @@ export function createPlannerMaterials() {
     letters: WALL_NAMES.map(letter),
     doorMark: new MeshBasicMaterial({ color: 0x4f9fcb, toneMapped: false }),
     windowMark: new MeshBasicMaterial({ color: 0xe2f4ff, toneMapped: false }),
+    radiatorMark: new MeshBasicMaterial({ color: 0xe58a5a, toneMapped: false }),
     cut: new MeshBasicMaterial({ color: 0x8d9691 }),
     sky: new MeshBasicMaterial({ color: 0xcfe3f2 }),
     veil: new MeshBasicMaterial({ color: 0xf2c879, transparent: true, opacity: 0.2, depthWrite: false, side: BackSide }),

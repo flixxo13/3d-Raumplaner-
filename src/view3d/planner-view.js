@@ -1,11 +1,12 @@
 import {
   ACESFilmicToneMapping, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, EdgesGeometry, HemisphereLight,
-  LineBasicMaterial, LineLoop, LineSegments, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Plane, Raycaster,
+  LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, PerspectiveCamera, Plane, Raycaster,
   Scene, Shape, ShapeGeometry, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { bottomOf, ceilingFaces, nominalPlanes, planeAt, sizeOf, wallFrame, wallTop } from '../core/room.js';
+import { isOnCorner } from '../core/corner.js';
+import { bottomOf, ceilingFaces, cutBox, faceEdges, innerPoint, innerWalls, nominalPlanes, planeAt, sizeOf, wallFrame, wallTop, wallsOf } from '../core/room.js';
 import { dragAlong, pickPart } from '../core/wall-pick.js';
 import { TONES, createFurniture } from './planner-furniture.js';
 import { createPlannerMaterials } from './planner-materials.js';
@@ -28,6 +29,8 @@ const PIXEL_RATIO = { low: 1, medium: 1.5, high: 2 };
 const TOUCH_MARGIN = 0.04;
 /** So nah an einem Wandbuchstaben gilt eine Berührung ihm, in CSS-Pixeln. */
 const LETTER_PX = 24;
+/** So nah an der inneren Ecke greift ein Finger sie noch, in cm. */
+const CORNER_GRIP_CM = 40;
 /** Ab hier, gemessen von senkrecht, gilt der Blick als „von oben“. In Bogenmaß. */
 const FROM_ABOVE = 0.35;
 const ACCENT = 0xf2c879;
@@ -109,9 +112,9 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
   const area = new Mesh(new BufferGeometry(), areaMaterial);
   area.renderOrder = 3;
   frame.renderOrder = 4;
-  // Ausgewählte Wand, Tür, Schräge oder ausgewähltes Fenster, auch durch eine ausgeblendete Wand hindurch zu sehen.
+  // Was am Zimmer ausgewählt ist, auch durch eine ausgeblendete Wand hindurch zu sehen.
   const glow = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.3, depthTest: false, depthWrite: false, side: DoubleSide, toneMapped: false }));
-  const glowLine = new LineLoop(new BufferGeometry(), new LineBasicMaterial({ color: ACCENT, depthTest: false, transparent: true, toneMapped: false }));
+  const glowLine = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ color: ACCENT, depthTest: false, transparent: true, toneMapped: false }));
   const ruler = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, toneMapped: false }));
   glow.renderOrder = glowLine.renderOrder = ruler.renderOrder = 6;
   glow.visible = glowLine.visible = ruler.visible = false;
@@ -119,7 +122,7 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
   /** @type {Item | null} */
   let framed = null;
 
-  /** @param {Mesh | LineSegments | LineLoop} target @param {[number, number, number][]} plan @param {number[]} [index] */
+  /** @param {Mesh | LineSegments} target @param {[number, number, number][]} plan @param {number[]} [index] */
   function setPoints(target, plan, index) {
     target.geometry.dispose();
     target.geometry = new BufferGeometry();
@@ -135,29 +138,49 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
     ruler.visible = visible && part?.kind === 'opening';
     if (!part || !size) return;
     const planes = nominalPlanes(room, size);
-    /** @type {[number, number, number][]} */
-    let corners = [];
+    /** Flächen zum Füllen und Strecken für den Rand. @type {[number, number, number][][]} */
+    let faces = [];
+    /** @type {[number, number, number][] | null} */
+    let rim = null;
     if (part.kind === 'slope') {
-      const face = ceilingFaces(size, planes).find(({ plane }) => plane === planes[part.index + 1]);
-      corners = (face?.polygon ?? []).map(([x, y]) => [x, y, planeAt(/** @type {import('../core/room.js').Plane} */ (face?.plane), x, y)]);
+      const plane = planes[part.index + 1];
+      const polygons = ceilingFaces(size, planes).flatMap((face) => (face.plane === plane ? [face.polygon] : []));
+      /** @param {import('../core/shape.js').Point} point @returns {[number, number, number]} */
+      const lift = ([x, y]) => [x, y, planeAt(plane, x, y)];
+      faces = polygons.map((polygon) => polygon.map(lift));
+      rim = faceEdges(size, polygons).flatMap((edge) => edge.map(lift));
+    } else if (part.kind === 'corner') {
+      if (!size.cut) return;
+      const { x0, y0, x1, y1 } = cutBox({ ...size, cut: size.cut });
+      const [cx, cy] = innerPoint({ ...size, cut: size.cut });
+      // Fläche der fehlenden Ecke, dazu ein runder Griff an der Stelle zum Ziehen.
+      faces = [[[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]],
+        Array.from({ length: 24 }, (_, i) => [cx + 16 * Math.cos((i * Math.PI) / 12), cy + 16 * Math.sin((i * Math.PI) / 12), 1])];
     } else {
       const opening = part.kind === 'opening' ? room.openings[part.id] : null;
       const wall = part.kind === 'wall' ? part.wall : /** @type {import('../core/room.js').Opening} */ (opening).wall;
       const { start, along, inward, length } = wallFrame(size, wall);
+      const ahead = opening?.type === 'radiator' ? opening.depth.cm + 1 : 2;
       /** @param {number} s @param {number} z @returns {[number, number, number]} */
-      const at = (s, z) => [start[0] + along[0] * s + inward[0] * 2, start[1] + along[1] * s + inward[1] * 2, z];
+      const at = (s, z) => [start[0] + along[0] * s + inward[0] * ahead, start[1] + along[1] * s + inward[1] * ahead, z];
       if (opening) {
         const [low, from, to] = [bottomOf(opening), opening.from.cm, opening.from.cm + opening.width.cm];
         const high = low + opening.height.cm;
-        corners = [at(from, low), at(to, low), at(to, high), at(from, high)];
+        faces = [[at(from, low), at(to, low), at(to, high), at(from, high)]];
         const middle = (low + high) / 2;
         setPoints(ruler, [[0, from], [to, length]].filter(([a, b]) => b > a).flatMap(([a, b]) => [
           at(a, middle), at(b, middle), at(a, middle - 8), at(a, middle + 8), at(b, middle - 8), at(b, middle + 8),
         ]));
-      } else corners = [at(0, 0), at(length, 0), ...wallTop(size, planes, wall).reverse().map(([s, z]) => at(s, z))];
+      } else faces = [[at(0, 0), at(length, 0), ...wallTop(size, planes, wall).reverse().map(([s, z]) => at(s, z))]];
     }
-    setPoints(glow, corners, corners.slice(2).flatMap((_, i) => [0, i + 1, i + 2]));
-    setPoints(glowLine, corners);
+    let first = 0;
+    const index = faces.flatMap((face) => {
+      const own = face.slice(2).flatMap((_, i) => [first, first + i + 1, first + i + 2]);
+      first += face.length;
+      return own;
+    });
+    setPoints(glow, faces.flat(), index);
+    setPoints(glowLine, rim ?? faces.flatMap((face) => face.flatMap((point, i) => [point, face[(i + 1) % face.length]])));
   }
 
   /** @param {Item} item */
@@ -211,14 +234,18 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
 
   const isFromAbove = () => controls.getPolarAngle() < FROM_ABOVE;
 
-  /** Blickrichtung, bei der Schrägen und Fenster hinten liegen, also zu sehen sind. @param {Room} room */
-  function bestDirection(room) {
+  /** Blickrichtung, bei der Schrägen, Fenster und die inneren Wände hinten liegen, also zu sehen sind. @param {Room} room @param {import('../core/room.js').Size} size */
+  function bestDirection(room, size) {
     let best = new Vector3(-0.5, 0.66, 0.92);
     let most = -1;
     for (const [x, z] of [[-0.5, 0.92], [0.5, 0.92], [-0.5, -0.92], [0.5, -0.92]]) {
-      const far = [z > 0 ? 0 : 2, x < 0 ? 1 : 3];
+      const far = wallsOf(size).filter((wall) => {
+        const { inward } = wallFrame(size, wall);
+        return inward[0] * x + inward[1] * z > 0;
+      });
       const score = 3 * room.slopes.filter(({ wall }) => far.includes(wall)).length
-        + Object.values(room.openings).filter(({ type, wall }) => type === 'window' && far.includes(wall)).length;
+        + Object.values(room.openings).filter(({ type, wall }) => type === 'window' && far.includes(wall)).length
+        + 0.6 * innerWalls(size).filter((wall) => far.includes(wall)).length;
       if (score > most) [best, most] = [new Vector3(x, 0.66, z), score];
     }
     return best.normalize();
@@ -227,9 +254,10 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
   /** @param {'overview' | 'top'} [next] */
   function resetCamera(next = viewpoint) {
     viewpoint = next;
-    if (!shownRoom) return;
+    const size = shownRoom && sizeOf(shownRoom);
+    if (!shownRoom || !size) return;
     // Fast senkrecht: Genau senkrecht wüsste die Kamera nicht, wo oben ist.
-    const direction = next === 'top' ? new Vector3(0, 1, 0.0001).normalize() : bestDirection(shownRoom);
+    const direction = next === 'top' ? new Vector3(0, 1, 0.0001).normalize() : bestDirection(shownRoom, size);
     const center = new Vector3(extent.x / 2, next === 'top' ? 0 : extent.y * 0.36, extent.z / 2);
     const { width, height, free } = screen;
     camera.clearViewOffset();
@@ -396,6 +424,13 @@ export function createPlannerView(canvas, onChange, onCameraMoved) {
     wallPoint(clientX, clientY, wall, z) {
       const size = shownRoom && sizeOf(shownRoom);
       return size && model ? dragAlong(size, wall, z, toPlanRay(aim(clientX, clientY)), model.hidden) : null;
+    },
+
+    /** Greift der Finger die fehlende Ecke? Dann ihre Stelle im Grundriss. @param {number} clientX @param {number} clientY */
+    cornerPoint(clientX, clientY) {
+      const size = shownRoom && sizeOf(shownRoom);
+      const point = this.planPoint(clientX, clientY, 0);
+      return size && point && isOnCorner(size, point[0], point[1], CORNER_GRIP_CM) ? point : null;
     },
 
     /** Stelle im Grundriss unter dem Finger, in der angegebenen Höhe. @param {number} clientX @param {number} clientY @param {number} heightCm */

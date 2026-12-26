@@ -1,5 +1,5 @@
-import { sizeOf, wallFrame } from '../core/room.js';
-import { WALL_NAMES, numberText, readOpening, readSlope, toOpeningValues, toSlopeValues } from '../data/room-form.js';
+import { bottomOf, innerWalls, sizeOf, wallFrame } from '../core/room.js';
+import { OPENING_NAMES, WALL_NAMES, numberText, readCorner, readOpening, readSlope, toCornerValues, toOpeningValues, toSlopeValues, wallLabels } from '../data/room-form.js';
 import { slopeReach } from '../view2d/plan.js';
 import { element } from './dom.js';
 import { button, textField, valueOf } from './fields.js';
@@ -14,8 +14,11 @@ import { button, textField, valueOf } from './fields.js';
 export function openingName(room, id) {
   const { type } = room.openings[id];
   const same = Object.keys(room.openings).filter((other) => room.openings[other].type === type);
-  return `${type === 'door' ? 'Tür' : 'Fenster'}${same.length > 1 ? ` ${same.indexOf(id) + 1}` : ''}`;
+  return `${OPENING_NAMES[type].name}${same.length > 1 ? ` ${same.indexOf(id) + 1}` : ''}`;
 }
+
+/** Welche Ecke fehlt, von oben gesehen. */
+const CORNER_NAMES = ['oben links', 'oben rechts', 'unten rechts', 'unten links'];
 
 /** Alles, was an den Wänden sitzt, mit Namen und Maßen. @param {Room} room @returns {{ part: Part, wall: number, name: string, size: string }[]} */
 export function builtIn(room) {
@@ -31,13 +34,20 @@ export function builtIn(room) {
   ];
 }
 
-/** Abstände einer Öffnung zu beiden Ecken. @param {Room} room @param {Part | null} part @returns {Measure[]} */
+/** Abstände einer Öffnung zu beiden Ecken, bei der fehlenden Ecke die Längen der inneren Wände. @param {Room} room @param {Part | null} part @returns {Measure[]} */
 export function measuresOf(room, part) {
   const size = sizeOf(room);
+  if (size?.cut && part?.kind === 'corner') {
+    return innerWalls(size).map((wall, i) => {
+      const { start, along, length } = wallFrame(size, wall);
+      const s = length * (i === 0 ? 0.1 : 0.9); // Weit weg von der inneren Ecke, sonst überdecken sich die Zahlen.
+      return { text: `${numberText(Number(length.toFixed(1)))} cm`, at: [start[0] + along[0] * s, start[1] + along[1] * s, 0] };
+    });
+  }
   if (!size || part?.kind !== 'opening') return [];
   const opening = room.openings[part.id];
   const { start, along, length } = wallFrame(size, opening.wall);
-  const z = (opening.type === 'window' ? opening.sill.cm : 0) + opening.height.cm / 2;
+  const z = bottomOf(opening) + opening.height.cm / 2;
   const end = opening.from.cm + opening.width.cm;
   return [[0, opening.from.cm], [end, length]].map(([a, b]) => {
     const middle = (a + b) / 2;
@@ -46,7 +56,7 @@ export function measuresOf(room, part) {
 }
 
 /**
- * Kleine Karte unter dem Raum für Wand, Tür, Fenster und Schräge. Jede gültige Eingabe gilt sofort.
+ * Kleine Karte unter dem Raum für Wand, Tür, Fenster, Heizkörper, Schräge und die fehlende Ecke. Jede gültige Eingabe gilt sofort.
  * @param {HTMLElement} card @param {ReturnType<typeof import('../state/planner.js').createPlanner>} planner
  * @param {(text: string) => void} showHint
  */
@@ -73,8 +83,8 @@ export function createPartCard(card, planner, showHint) {
     const close = button('✕', () => planner.select(null), 'card-close');
     close.setAttribute('aria-label', 'Auswahl aufheben');
     head.append(names, ...(removable ? [button('Löschen', () => {
-      planner.removePart();
-      showHint('Gelöscht. „Rückgängig“ holt es zurück.');
+      if (!planner.removePart()) problem.textContent = 'Lösch zuerst, was an den beiden inneren Wänden sitzt.';
+      else showHint('Gelöscht. „Rückgängig“ holt es zurück.');
     }, 'quiet')] : []), close);
     problem.textContent = '';
     card.replaceChildren(head, ...body);
@@ -86,13 +96,15 @@ export function createPartCard(card, planner, showHint) {
     form.autocomplete = 'off';
     form.noValidate = true;
     const row = element('div', 'numbers', '');
-    row.style.setProperty('--count', String(fields.length));
+    row.style.setProperty('--count', String(fields.length > 4 ? 3 : fields.length));
     row.append(...fields);
     // Ein Knopf statt zwei: Die Karte bleibt niedrig, und die untere Wand bleibt sichtbar.
     source = button('', () => apply(source.dataset.src === 'measured' ? 'estimated' : 'measured'));
     const switches = element('div', 'buttons', '');
-    switches.append(...extras, source);
-    form.append(row, problem, switches, warning);
+    switches.append(...extras);
+    // Fünf Felder brauchen zwei Reihen. Der Knopf füllt dann die Lücke, damit die Karte niedrig bleibt.
+    (fields.length > 4 ? row : switches).append(source);
+    form.append(row, problem, ...(switches.childElementCount ? [switches] : []), warning);
     form.addEventListener('change', () => apply());
     form.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -112,9 +124,13 @@ export function createPartCard(card, planner, showHint) {
     /** @type {Record<string, string>} */
     let errors;
     if (part.kind === 'opening') {
-      const read = readOpening({ from: at('from'), width: at('width'), height: at('height'), sill: at('sill'), src }, room, part.id);
+      const read = readOpening({ from: at('from'), width: at('width'), height: at('height'), sill: at('sill'), depth: at('depth'), src }, room, part.id);
       errors = read.errors;
       if (read.opening) planner.updateOpening(part.id, read.opening);
+    } else if (part.kind === 'corner') {
+      const read = readCorner({ cutWidth: at('cutWidth'), cutLength: at('cutLength'), src }, room);
+      errors = read.errors;
+      if (read.room) planner.updateCorner(read.room);
     } else {
       const read = readSlope({ knee: at('knee'), angle: at('angle'), src }, room, part.index);
       errors = read.errors;
@@ -153,11 +169,12 @@ export function createPartCard(card, planner, showHint) {
     if (part?.kind === 'opening' && door?.type === 'door') planner.updateOpening(part.id, /** @type {typeof door} */ ({ ...door, [key]: door[key] === a ? b : a }));
   }
 
-  /** @param {Room} room @param {Extract<Part, { kind: 'wall' }>} part */
-  function buildWall(room, part) {
+  /** @param {Room} room @param {import('../core/room.js').Size} size @param {Extract<Part, { kind: 'wall' }>} part */
+  function buildWall(room, size, part) {
     const own = builtIn(room).filter(({ wall }) => wall === part.wall);
     const existing = element('div', 'buttons existing', '');
     existing.append(...own.map(({ part: other, name }) => button(`${name} ändern`, () => planner.selectPart(other))));
+    if (part.kind === 'wall' && innerWalls(size).includes(part.wall)) existing.append(button('Ecke ändern', () => planner.selectPart({ kind: 'corner' })));
     const adders = element('div', 'buttons', '');
     /** @param {boolean} added @param {string} hint @param {string} none */
     const tell = (added, hint, none) => {
@@ -168,12 +185,16 @@ export function createPartCard(card, planner, showHint) {
     adders.append(
       button('+ Tür', () => tell(planner.addOpening('door', part.wall, part.at), drag.replace('es', 'sie'), 'Für eine Tür ist an dieser Wand kein Platz.')),
       button('+ Fenster', () => tell(planner.addOpening('window', part.wall, part.at), drag, 'Für ein Fenster ist an dieser Wand kein Platz.')),
+      button('+ Heizung', () => tell(planner.addOpening('radiator', part.wall, part.at), drag.replace('es', 'sie'), 'Für einen Heizkörper ist an dieser Wand kein Platz.')),
     );
-    if (!own.some(({ part: { kind } }) => kind === 'slope')) {
+    if (!own.some(({ part: { kind } }) => kind === 'slope') && !innerWalls(size).includes(part.wall)) {
       adders.append(button('+ Schräge', () => tell(planner.addSlope(part.wall), 'Trag Kniestock und Neigung ein.', 'Hier geht keine Schräge: Türen oder Fenster sind zu hoch dafür.')));
     }
+    if (!size.cut) {
+      adders.append(button('+ L-Form', () => tell(planner.addCorner(part.wall, part.at), 'Zieh den runden Griff an der inneren Ecke.', 'Hier geht keine L-Form: Türen oder Fenster sind im Weg.')));
+    }
     form = null;
-    build([...(own.length ? [existing] : []), problem, adders], false);
+    build([...(existing.childElementCount ? [existing] : []), problem, adders], false);
   }
 
   return {
@@ -186,17 +207,30 @@ export function createPartCard(card, planner, showHint) {
         shownKey = '';
         return;
       }
-      const key = part.kind === 'wall' ? `wall ${part.wall} ${part.at}` : part.kind === 'opening' ? `opening ${part.id}` : `slope ${part.index}`;
+      const key = part.kind === 'wall' ? `wall ${part.wall} ${part.at}` : part.kind === 'opening' ? `opening ${part.id}` : part.kind === 'corner' ? `corner ${size.cut?.corner}` : `slope ${part.index}`;
       const fresh = key !== shownKey;
       shownKey = key;
       if (part.kind === 'wall') {
-        if (fresh || shownState !== room) buildWall(room, part);
+        if (fresh || shownState !== room) buildWall(room, size, part);
         shownState = room;
         title.textContent = `Wand ${WALL_NAMES[part.wall]}`;
-        note.textContent = `${numberText(part.wall % 2 ? size.l : size.w)} cm`;
+        note.textContent = `${numberText(Number(wallFrame(size, part.wall).length.toFixed(1)))} cm`;
         return;
       }
       warning.textContent = misfits.length ? `Passt so nicht: ${misfits.join(', ')}` : '';
+      if (part.kind === 'corner') {
+        if (!size.cut) return;
+        const labels = wallLabels(size.cut.corner);
+        if (fresh) {
+          buildForm([textField('cutWidth', labels.cutWidth, '', { unit: 'cm' }), textField('cutLength', labels.cutLength, '', { unit: 'cm' })],
+            [button('Andere Ecke ⇄', () => { if (!planner.turnCorner()) problem.textContent = 'An den anderen Ecken sind Türen oder Fenster im Weg.'; })]);
+        }
+        if (fresh || shownState !== room) fill(toCornerValues(room));
+        title.textContent = 'L-Form';
+        note.textContent = `${CORNER_NAMES[size.cut.corner]} fehlt`;
+        shownState = room;
+        return;
+      }
       const state = part.kind === 'opening' ? room.openings[part.id] : room.slopes[part.index];
       if (part.kind === 'opening') {
         const opening = room.openings[part.id];
@@ -206,6 +240,7 @@ export function createPartCard(card, planner, showHint) {
           buildForm([
             textField('from', 'von links', '', { unit: 'cm' }), textField('width', 'breit', '', { unit: 'cm' }), textField('height', 'hoch', '', { unit: 'cm' }),
             ...(isDoor ? [] : [textField('sill', 'ab Boden', '', { unit: 'cm' })]),
+            ...(opening.type === 'radiator' ? [textField('depth', 'ab Wand', '', { unit: 'cm' })] : []),
           ], isDoor ? swing : []);
         }
         if (fresh || state !== shownState) fill(toOpeningValues(opening));

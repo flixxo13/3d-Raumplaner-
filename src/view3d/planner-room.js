@@ -1,9 +1,9 @@
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, CircleGeometry, ExtrudeGeometry, Group, LineBasicMaterial, LineSegments,
-  Matrix4, Mesh, Path, PlaneGeometry, Shape, Sprite, Vector3,
+  Matrix4, Mesh, Path, Shape, ShapeGeometry, Sprite, Vector3,
 } from 'three';
-import { bottomOf, ceilingFaces, lowestAt, nominalPlanes, planeAt, wallFrame, wallTop } from '../core/room.js';
-import { WALL_NAMES } from '../data/room-form.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bottomOf, ceilingFaces, faceEdges, innerWalls, lowestAt, nominalPlanes, outlineOf, planeAt, wallFrame, wallTop, wallsOf } from '../core/room.js';
 import { toScene } from './units.js';
 
 /**
@@ -18,6 +18,8 @@ export const WALL_CM = 14;
 const LETTER_CM = WALL_CM + 24;
 /** Nur fürs Zeichnen: Ein Loch darf den Rand der Wand nicht berühren, sonst zerfällt die Fläche. */
 const EDGE_CM = 0.4;
+/** Nur fürs Zeichnen: An der inneren Ecke hört eine Wand kurz vorher auf, sonst flimmert ihr Ende auf der anderen. */
+const INNER_GAP_CM = 0.1;
 
 /** Quader zwischen zwei Ecken im Koordinatensystem einer Wand: längs, hoch, ins Zimmer. In cm. @param {number[]} min @param {number[]} max */
 function boxIn(min, max) {
@@ -26,15 +28,33 @@ function boxIn(min, max) {
     .translate((min[0] + max[0]) / 200, (min[1] + max[1]) / 200, (min[2] + max[2]) / 200);
 }
 
-/** Wandkörper mit Löchern für Türen und Fenster. @param {[number, number][]} top @param {number} length @param {Opening[]} openings */
-function wallGeometry(top, length, openings) {
+/** Umriss im Grundriss, ringsum um `grow` cm größer, als Form in Metern. @param {Size} size @param {number} grow */
+function outlineShape(size, grow) {
+  const outline = outlineOf(size);
+  const shape = new Shape();
+  outline.forEach(([x, y], wall) => {
+    const [a, b] = [wallFrame(size, wall), wallFrame(size, (wall + outline.length - 1) % outline.length)];
+    const at = [(x - (a.inward[0] + b.inward[0]) * grow) / 100, (y - (a.inward[1] + b.inward[1]) * grow) / 100];
+    if (wall === 0) shape.moveTo(at[0], at[1]);
+    else shape.lineTo(at[0], at[1]);
+  });
+  shape.closePath();
+  return shape;
+}
+
+/**
+ * Wandkörper mit Löchern für Türen und Fenster.
+ * @param {[number, number][]} top @param {number} length @param {Opening[]} openings
+ * @param {number} before @param {number} after So weit reicht er über Anfang und Ende hinaus
+ */
+function wallGeometry(top, length, openings, before, after) {
   const highest = (/** @type {number} */ s) => {
     const i = Math.max(1, top.findIndex(([at]) => at >= s));
     const [[s0, z0], [s1, z1]] = [top[i - 1], top[i]];
     return z0 + ((z1 - z0) * (s - s0)) / (s1 - s0);
   };
   const shape = new Shape();
-  shape.moveTo(-WALL_CM / 100, 0);
+  shape.moveTo(-before / 100, 0);
   /** @type {Path[]} */
   const holes = [];
   for (const opening of [...openings].sort((a, b) => a.from.cm - b.from.cm)) {
@@ -54,10 +74,10 @@ function wallGeometry(top, length, openings) {
       holes.push(hole);
     }
   }
-  shape.lineTo((length + WALL_CM) / 100, 0);
-  shape.lineTo((length + WALL_CM) / 100, top[top.length - 1][1] / 100);
-  for (const [s, z] of [...top].reverse()) shape.lineTo(s / 100, z / 100);
-  shape.lineTo(-WALL_CM / 100, top[0][1] / 100);
+  shape.lineTo((length + after) / 100, 0);
+  shape.lineTo((length + after) / 100, top[top.length - 1][1] / 100);
+  for (const [s, z] of [...top].reverse()) shape.lineTo(Math.min(length + after, Math.max(-before, s)) / 100, z / 100);
+  shape.lineTo(-before / 100, top[0][1] / 100);
   shape.closePath();
   shape.holes = holes;
   return new ExtrudeGeometry(shape, { depth: WALL_CM / 100, bevelEnabled: false }).translate(0, 0, -WALL_CM / 100);
@@ -82,14 +102,18 @@ export function createPlannerRoom(room, size, materials) {
     return mesh;
   };
 
-  const floor = new PlaneGeometry(w / 100, l / 100).rotateX(-Math.PI / 2).translate(w / 200, 0, l / 200);
+  // Eine Form liegt in x und y. Um 90° gekippt zeigt sie nach unten, deshalb zählen beim Boden die Rückseiten.
+  const floor = new ShapeGeometry(outlineShape(size, 0)).rotateX(Math.PI / 2);
+  floor.setIndex([...(floor.index?.array ?? [])].reverse());
+  floor.computeVertexNormals();
   const position = floor.getAttribute('position');
   const uv = floor.getAttribute('uv');
   for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i), position.getZ(i)); // Texturen rechnen in Metern.
   add(root, floor, looks.floor);
-  add(root, new BoxGeometry((w + 2 * WALL_CM) / 100, 0.14, (l + 2 * WALL_CM) / 100).translate(w / 200, -0.075, l / 200), cut);
+  add(root, new ExtrudeGeometry(outlineShape(size, WALL_CM), { depth: 0.14, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, -0.005, 0), cut);
 
-  const walls = WALL_NAMES.map((_, wall) => {
+  const inner = innerWalls(size);
+  const walls = wallsOf(size).map((wall) => {
     const { start, along, inward, length } = wallFrame(size, wall);
     const group = new Group();
     // Örtlich: x längs der Wand, y hoch, z ins Zimmer.
@@ -100,8 +124,10 @@ export function createPlannerRoom(room, size, materials) {
     group.matrixAutoUpdate = false;
     root.add(group);
 
-    const own = openings.filter((opening) => opening.wall === wall);
-    add(group, wallGeometry(wallTop(size, planes, wall), length, own), [looks.wall, cut]);
+    const attached = openings.filter((opening) => opening.wall === wall);
+    const own = attached.filter(({ type }) => type !== 'radiator');
+    const [before, after] = [wall === inner[1], wall === inner[0]].map((atInner) => (atInner ? -INNER_GAP_CM : WALL_CM));
+    add(group, wallGeometry(wallTop(size, planes, wall), length, own, before, after), [looks.wall, cut]);
 
     // Fußleiste zwischen den Türen
     let from = 0;
@@ -149,6 +175,27 @@ export function createPlannerRoom(room, size, materials) {
       }
     }
 
+    for (const opening of attached) {
+      if (opening.type !== 'radiator') continue;
+      // Er steht im Zimmer und bleibt wie ein Möbel zu sehen, auch wenn seine Wand ausgeblendet ist.
+      const [x0, x1] = [opening.from.cm, opening.from.cm + opening.width.cm];
+      const [z0, z1] = [opening.sill.cm, opening.sill.cm + opening.height.cm];
+      const deep = opening.depth.cm;
+      const back = Math.min(4, deep / 3);
+      const parts = [boxIn([x0, z0, back], [x1, z1, deep - 0.8])];
+      // Senkrechte Rippen, wie bei einem üblichen Plattenheizkörper.
+      const ribs = Math.max(2, Math.round((x1 - x0) / 7));
+      const step = (x1 - x0) / ribs;
+      for (let i = 0; i < ribs; i++) parts.push(boxIn([x0 + (i + 0.2) * step, z0 + 2, deep - 1], [x0 + (i + 0.8) * step, z1 - 2, deep]));
+      const body = new Mesh(mergeGeometries(parts), looks.white);
+      parts.forEach((part) => part.dispose());
+      const warm = new Mesh(boxIn([x0, z1, back], [x1, z1 + 0.6, deep]), materials.radiatorMark);
+      body.castShadow = body.receiveShadow = true;
+      for (const mesh of [body, warm]) mesh.applyMatrix4(group.matrix);
+      root.add(body);
+      marks.add(warm);
+    }
+
     const mark = new Sprite(materials.letters[wall]);
     mark.scale.setScalar(Math.max(0.42, Math.max(w, l) * 0.00085)); // In großen Räumen steht die Kamera weiter weg.
     mark.position.set(...toScene([
@@ -162,7 +209,8 @@ export function createPlannerRoom(room, size, materials) {
   // Decke und Schrägen zeigen nur nach unten. Von oben schaut man dadurch hindurch.
   /** @type {number[]} */
   const edges = [];
-  for (const { plane, polygon } of ceilingFaces(size, planes)) {
+  const faces = ceilingFaces(size, planes);
+  for (const { plane, polygon } of faces) {
     const corners = polygon.map(([x, y]) => new Vector3(...toScene([x, y, planeAt(plane, x, y)])));
     const normal = corners[1].clone().sub(corners[0]).cross(corners[2].clone().sub(corners[0]));
     if (normal.y > 0) corners.reverse();
@@ -176,8 +224,12 @@ export function createPlannerRoom(room, size, materials) {
       const veil = new Mesh(geometry, materials.veil);
       veil.renderOrder = 5;
       root.add(veil);
-      corners.forEach((corner, i) => edges.push(...corner.toArray(), ...corners[(i + 1) % corners.length].toArray()));
     }
+  }
+  for (const plane of planes) {
+    if (!plane.kx && !plane.ky) continue;
+    const polygons = faces.flatMap((face) => (face.plane === plane ? [face.polygon] : []));
+    for (const edge of faceEdges(size, polygons)) for (const [x, y] of edge) edges.push(...toScene([x, y, planeAt(plane, x, y)]));
   }
   const lineMaterial = new LineBasicMaterial({ color: 0xf2c879, transparent: true, opacity: 0.8 });
   const lines = new BufferGeometry();

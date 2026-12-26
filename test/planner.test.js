@@ -37,7 +37,7 @@ test('Ziehen: viele Schritte, ein Speichern, ein Rückgängig', () => {
 
 test('Beispiel wird nie gespeichert, der eigene Stand bleibt und bekommt das neue Zimmer', () => {
   const own = {
-    schemaVersion: 4, rooms: { r1: { height: { cm: 240, src: 'measured' }, slopes: [], openings: {} } },
+    schemaVersion: 5, rooms: { r1: { height: { cm: 240, src: 'measured' }, slopes: [], openings: {} } },
     items: { i1: { name: 'Schrank', d: { cm: 60, src: 'spec' }, h: { cm: 200, src: 'spec' }, assembled: 'lying' } },
     layouts: { l1: { roomId: 'r1', placements: [] } },
   };

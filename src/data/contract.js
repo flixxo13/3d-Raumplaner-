@@ -1,5 +1,5 @@
 /**
- * Datenvertrag v4. Beschreibung: docs/DATENVERTRAG_V4.md
+ * Datenvertrag v5. Beschreibung: docs/DATENVERTRAG_V5.md
  * Fehlende freiwillige Felder heißen „noch nicht erfasst“ und werden nie erfunden.
  *
  * @typedef {import('../core/measure.js').Length} Length
@@ -24,7 +24,7 @@
  * }} Item
  * @typedef {{ itemId: string, x: number, y: number, z: number, rot: number }} Placement
  * @typedef {{
- *   schemaVersion: 4,
+ *   schemaVersion: 5,
  *   rooms: Record<string, Room>,
  *   items: Record<string, Item>,
  *   access?: { house?: Passage | 'none', flat?: Passage | 'none' },
@@ -32,4 +32,4 @@
  * }} Project
  */
 
-export const SCHEMA_VERSION = /** @type {const} */ (4);
+export const SCHEMA_VERSION = /** @type {const} */ (5);

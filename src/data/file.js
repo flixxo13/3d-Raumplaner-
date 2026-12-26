@@ -61,8 +61,8 @@ export function validateProject(data) {
     return fail('newer_version', 'Die Datei stammt aus einer neueren Version. Lade die Seite neu und versuch es noch einmal.');
   }
   const second = version === 1 ? fromVersion1(/** @type {Record<string, unknown>} */ (data)) : data;
-  // Version 3 und 4 kennen nur freiwillige Felder zusätzlich.
-  const current = version === 1 || version === 2 || version === 3 ? { .../** @type {object} */ (second), schemaVersion: SCHEMA_VERSION } : data;
+  // Seit Version 3 kamen nur freiwillige Felder und Heizkörper dazu.
+  const current = [1, 2, 3, 4].includes(version) ? { .../** @type {object} */ (second), schemaVersion: SCHEMA_VERSION } : data;
   if (!validateSchema(current)) {
     const place = validateSchema.errors?.[0]?.instancePath || '/';
     return fail('schema', `Die Datei enthält fehlende, unbekannte oder ungültige Angaben. Stelle: ${place}`);
@@ -89,16 +89,17 @@ function fromVersion1(data) {
 function brokenRule({ rooms, items, layouts }) {
   for (const [id, room] of Object.entries(rooms)) {
     const { outline, slopes } = room;
+    if (room.cornerSrc && outline?.length !== 6) return `Eine Angabe zur fehlenden Ecke gehört zu einem Raum ohne L-Form. Raum: ${id}`;
     if (outline && slopes.some(({ wall }) => wall >= outline.length)) {
       return `Eine Dachschräge gehört zu einer Wand, die es nicht gibt. Raum: ${id}`;
     }
     const openings = Object.values(room.openings);
-    if (openings.length > 0 && !outline) return `Türen und Fenster brauchen die Maße der Wände. Raum: ${id}`;
+    if (openings.length > 0 && !outline) return `Türen, Fenster und Heizkörper brauchen die Maße der Wände. Raum: ${id}`;
     if (outline && openings.some(({ wall }) => wall >= outline.length)) {
-      return `Eine Tür oder ein Fenster gehört zu einer Wand, die es nicht gibt. Raum: ${id}`;
+      return `Eine Tür, ein Fenster oder ein Heizkörper gehört zu einer Wand, die es nicht gibt. Raum: ${id}`;
     }
     const misfit = openingProblem(room);
-    if (misfit) return `Eine Tür oder ein Fenster passt nicht in die Wand. Raum: ${id}, Öffnung: ${misfit.id}`;
+    if (misfit) return `Eine Tür, ein Fenster oder ein Heizkörper passt nicht an die Wand. Raum: ${id}, Stelle: ${misfit.id}`;
   }
   for (const [id, item] of Object.entries(items)) {
     if (item.name.trim() === '') return `Ein Möbelstück hat keinen Namen. Möbel: ${id}`;

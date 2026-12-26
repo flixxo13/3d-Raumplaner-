@@ -1,11 +1,11 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Datenvertrag v4",
+  "title": "Datenvertrag v5",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "rooms", "items", "layouts"],
   "properties": {
-    "schemaVersion": { "const": 4 },
+    "schemaVersion": { "const": 5 },
     "rooms": {
       "type": "object",
       "minProperties": 1,
@@ -97,6 +97,7 @@
           }
         },
         "outlineSrc": { "$ref": "#/definitions/source" },
+        "cornerSrc": { "$ref": "#/definitions/source" },
         "entry": { "$ref": "#/definitions/passageOrNone" },
         "northDeg": { "$ref": "#/definitions/direction" },
         "slopes": {
@@ -124,7 +125,7 @@
     "opening": {
       "type": "object",
       "required": ["type"],
-      "properties": { "type": { "enum": ["door", "window"] } },
+      "properties": { "type": { "enum": ["door", "window", "radiator"] } },
       "if": { "properties": { "type": { "const": "door" } } },
       "then": {
         "additionalProperties": false,
@@ -140,15 +141,31 @@
         }
       },
       "else": {
-        "additionalProperties": false,
-        "required": ["type", "wall", "from", "width", "height", "sill"],
-        "properties": {
-          "type": {},
-          "wall": { "type": "integer", "minimum": 0, "maximum": 99 },
-          "from": { "$ref": "#/definitions/lengthFromZero" },
-          "width": { "$ref": "#/definitions/length" },
-          "height": { "$ref": "#/definitions/length" },
-          "sill": { "$ref": "#/definitions/lengthFromZero" }
+        "if": { "properties": { "type": { "const": "window" } } },
+        "then": {
+          "additionalProperties": false,
+          "required": ["type", "wall", "from", "width", "height", "sill"],
+          "properties": {
+            "type": {},
+            "wall": { "type": "integer", "minimum": 0, "maximum": 99 },
+            "from": { "$ref": "#/definitions/lengthFromZero" },
+            "width": { "$ref": "#/definitions/length" },
+            "height": { "$ref": "#/definitions/length" },
+            "sill": { "$ref": "#/definitions/lengthFromZero" }
+          }
+        },
+        "else": {
+          "additionalProperties": false,
+          "required": ["type", "wall", "from", "width", "height", "sill", "depth"],
+          "properties": {
+            "type": {},
+            "wall": { "type": "integer", "minimum": 0, "maximum": 99 },
+            "from": { "$ref": "#/definitions/lengthFromZero" },
+            "width": { "$ref": "#/definitions/length" },
+            "height": { "$ref": "#/definitions/length" },
+            "sill": { "$ref": "#/definitions/lengthFromZero" },
+            "depth": { "$ref": "#/definitions/length" }
+          }
         }
       }
     },

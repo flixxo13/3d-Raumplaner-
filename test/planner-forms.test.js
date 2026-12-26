@@ -6,7 +6,7 @@ import { KINDS, displayNames, readItem, startValues, toItemValues, unusualSize }
 import { readOpening, readRoom, readSlope, toOpeningValues, toRoomValues, toSlopeValues } from '../src/data/room-form.js';
 
 const values = () => ({ width: '400', length: '350,5', sizeSrc: 'measured', height: '250', heightSrc: 'estimated' });
-const wrap = (room) => ({ schemaVersion: 4, rooms: { r1: room }, items: {}, layouts: {} });
+const wrap = (room) => ({ schemaVersion: 5, rooms: { r1: room }, items: {}, layouts: {} });
 const cm = (value, src = 'measured') => ({ cm: value, src });
 /** Schräge an D, dazu Tür und Fenster an B. */
 const built = () => ({
