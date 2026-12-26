@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 
-// Abhängigkeiten zeigen nach innen: ui → data, core. core kennt nur sich selbst.
-const allowed = { core: ['core'], data: ['data', 'core'], ui: ['ui', 'data', 'core'] };
+// Abhängigkeiten zeigen nach innen: ui → state → data → core. core kennt nur sich selbst.
+const allowed = { core: ['core'], data: ['data', 'core'], state: ['state', 'data', 'core'], ui: ['ui', 'state', 'data', 'core'] };
 
 for (const [layer, targets] of Object.entries(allowed)) {
   test(`Schicht ${layer} importiert nur ${targets.join(', ')}`, () => {

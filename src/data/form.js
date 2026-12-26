@@ -42,11 +42,13 @@ function readNumber(field, text) {
 /**
  * Prüft die Eingaben und baut daraus ein Projekt nach Datenvertrag v1.
  * Bei mindestens einem Fehler gibt es kein Projekt.
+ * Mit `base` ändert es nur Raum und Möbel, die die Seite zeigt. Alles andere bleibt erhalten.
  *
  * @param {FormValues} values
+ * @param {import('./contract.js').Project | null} [base]
  * @returns {{ project: import('./contract.js').Project | null, errors: Partial<Record<Field, string>> }}
  */
-export function readForm(values) {
+export function readForm(values, base = null) {
   /** @type {Partial<Record<Field, string>>} */
   const errors = {};
 
@@ -77,12 +79,20 @@ export function readForm(values) {
   const assembled = choice('assembled', /** @type {const} */ (['lying', 'standing']),
     'Bitte wähle, wie der Schrank aufgebaut wird.');
 
+  const { roomId, itemId } = base ? shownIds(base) : { roomId: 'r1', itemId: 'i1' };
   /** @type {import('./contract.js').Item} */
-  const item = { name: 'Schrank', d, h, assembled };
-  if (assembled === 'standing' && (values.assemblyHeight ?? '').trim() !== '') {
-    const cm = number('assemblyHeight');
-    if (cm < h.cm) errors.assemblyHeight = 'Die Montagehöhe kann nicht kleiner sein als der Schrank.';
-    item.assemblyHeight = { cm, src: 'spec' };
+  const item = { name: 'Schrank', ...base?.items[itemId], d, h, assembled };
+  if (assembled === 'standing') {
+    if ((values.assemblyHeight ?? '').trim() === '') {
+      delete item.assemblyHeight;
+    } else {
+      const cm = number('assemblyHeight');
+      if (cm < h.cm) errors.assemblyHeight = 'Die Montagehöhe kann nicht kleiner sein als der Schrank.';
+      if (item.assemblyHeight?.cm !== cm) item.assemblyHeight = { cm, src: 'spec' };
+    }
+  } else if (item.assemblyHeight && item.assemblyHeight.cm < h.cm) {
+    // Liegend ist die Montagehöhe unsichtbar. Passt sie nicht mehr zum Schrank, ist sie veraltet.
+    delete item.assemblyHeight;
   }
 
   if (Object.keys(errors).length > 0) return { project: null, errors };
@@ -90,9 +100,33 @@ export function readForm(values) {
     errors,
     project: {
       schemaVersion: SCHEMA_VERSION,
-      rooms: { r1: { height: roomHeight, slopes: [], openings: [] } },
-      items: { i1: item },
-      layouts: { l1: { roomId: 'r1', placements: [] } },
+      rooms: { ...base?.rooms, [roomId]: { ...(base?.rooms[roomId] ?? { slopes: [], openings: [] }), height: roomHeight } },
+      items: { ...base?.items, [itemId]: item },
+      layouts: base?.layouts ?? { l1: { roomId, placements: [] } },
     },
+  };
+}
+
+/** Raum und Möbel, die die Eingabeseite zeigt: jeweils das erste. @param {import('./contract.js').Project} project */
+export function shownIds({ rooms, items }) {
+  return { roomId: Object.keys(rooms)[0], itemId: Object.keys(items)[0] };
+}
+
+/**
+ * Gegenstück zu readForm.
+ * @param {import('./contract.js').Project} project
+ * @returns {Record<Field, string>}
+ */
+export function toFormValues(project) {
+  const { roomId, itemId } = shownIds(project);
+  const { height } = project.rooms[roomId];
+  const { h, d, assembled, assemblyHeight } = project.items[itemId];
+  const text = (/** @type {number} */ cm) => String(cm).replace('.', ',');
+  return {
+    roomHeight: text(height.cm), roomHeightSrc: height.src,
+    height: text(h.cm), heightSrc: h.src,
+    depth: text(d.cm), depthSrc: d.src,
+    assembled,
+    assemblyHeight: assemblyHeight ? text(assemblyHeight.cm) : '',
   };
 }

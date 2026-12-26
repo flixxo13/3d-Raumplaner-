@@ -109,6 +109,28 @@ button {
   font-weight: 600;
 }
 
+button.secondary {
+  margin-top: 0.75rem;
+  border: 1px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+}
+h3 { margin: 0; font-size: 1.125rem; }
+#project .hint { margin-top: 0.5rem; }
+#project-message { font-weight: 600; }
+#project-message.error { color: var(--error); }
+#project-preview {
+  scroll-margin: 1rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 2px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+#project-preview:focus { outline: none; }
+#project-preview button:first-of-type { margin-top: 1rem; }
+
 #result { scroll-margin: 1rem; }
 #result:focus { outline: none; }
 #result[data-tone] {

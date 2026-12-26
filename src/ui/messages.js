@@ -80,3 +80,35 @@ export function describe({ verdict, rule, rest, decisive, standing }, room, item
       };
   }
 }
+
+/** Die Höhenprüfung gilt nur für flache Decken. @type {Message} */
+export const SLOPED_ROOM = {
+  tone: 'none', symbol: '–', title: 'Noch kein Urteil',
+  reason: 'Dieser Raum hat eine Dachschräge. Die Prüfung dafür ist auf dieser Seite noch nicht eingebaut.',
+  advice: '',
+};
+
+const SOURCE_NAMES = { measured: 'gemessen', spec: 'Hersteller', estimated: 'geschätzt' };
+
+/**
+ * Vorschau vor dem Laden einer Datei.
+ * @param {import('../data/contract.js').Project} project
+ * @param {{ roomId: string, itemId: string }} shown
+ * @returns {string[]}
+ */
+export function describeProject({ rooms, items }, { roomId, itemId }) {
+  const length = (/** @type {import('../core/measure.js').Length} */ { cm, src }) =>
+    `${String(cm).replace('.', ',')} cm (${SOURCE_NAMES[src]})`;
+  const item = items[itemId];
+  const lines = [
+    `Raumhöhe: ${length(rooms[roomId].height)}`,
+    `${item.name}: Höhe ${length(item.h)}, Tiefe ${length(item.d)}`,
+  ];
+  const roomCount = Object.keys(rooms).length;
+  const itemCount = Object.keys(items).length;
+  if (roomCount > 1 || itemCount > 1) {
+    lines.push(`Insgesamt ${roomCount} ${roomCount === 1 ? 'Raum' : 'Räume'} und ${itemCount} ${itemCount === 1 ? 'Möbelstück' : 'Möbelstücke'}. `
+      + 'Diese Seite zeigt davon nur das Erste, der Rest bleibt erhalten.');
+  }
+  return lines;
+}

@@ -1,0 +1,134 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Datenvertrag v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "rooms", "items", "layouts"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "rooms": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 20,
+      "additionalProperties": false,
+      "patternProperties": { "^[A-Za-z][A-Za-z0-9_-]{0,39}$": { "$ref": "#/definitions/room" } }
+    },
+    "items": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 500,
+      "additionalProperties": false,
+      "patternProperties": { "^[A-Za-z][A-Za-z0-9_-]{0,39}$": { "$ref": "#/definitions/item" } }
+    },
+    "layouts": {
+      "type": "object",
+      "maxProperties": 50,
+      "additionalProperties": false,
+      "patternProperties": { "^[A-Za-z][A-Za-z0-9_-]{0,39}$": { "$ref": "#/definitions/layout" } }
+    }
+  },
+  "definitions": {
+    "source": { "enum": ["measured", "spec", "estimated"] },
+    "length": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cm", "src"],
+      "properties": {
+        "cm": { "type": "number", "minimum": 1, "maximum": 5000 },
+        "src": { "$ref": "#/definitions/source" }
+      }
+    },
+    "knee": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cm", "src"],
+      "properties": {
+        "cm": { "type": "number", "minimum": 0, "maximum": 5000 },
+        "src": { "$ref": "#/definitions/source" }
+      }
+    },
+    "angle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["deg", "src"],
+      "properties": {
+        "deg": { "type": "number", "minimum": 1, "maximum": 89 },
+        "src": { "$ref": "#/definitions/source" }
+      }
+    },
+    "coordinate": { "type": "number", "minimum": -5000, "maximum": 5000 },
+    "direction": { "type": "number", "minimum": 0, "exclusiveMaximum": 360 },
+    "room": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["height", "slopes", "openings"],
+      "properties": {
+        "height": { "$ref": "#/definitions/length" },
+        "outline": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 100,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "$ref": "#/definitions/coordinate" }
+          }
+        },
+        "northDeg": { "$ref": "#/definitions/direction" },
+        "slopes": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["wall", "knee", "angle"],
+            "properties": {
+              "wall": { "type": "integer", "minimum": 0, "maximum": 99 },
+              "knee": { "$ref": "#/definitions/knee" },
+              "angle": { "$ref": "#/definitions/angle" }
+            }
+          }
+        },
+        "openings": { "type": "array", "maxItems": 0 }
+      }
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "d", "h", "assembled"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "w": { "$ref": "#/definitions/length" },
+        "d": { "$ref": "#/definitions/length" },
+        "h": { "$ref": "#/definitions/length" },
+        "assembled": { "enum": ["lying", "standing"] },
+        "assemblyHeight": { "$ref": "#/definitions/length" }
+      }
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["roomId", "placements"],
+      "properties": {
+        "roomId": { "type": "string" },
+        "placements": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["itemId", "x", "y", "z", "rot"],
+            "properties": {
+              "itemId": { "type": "string" },
+              "x": { "$ref": "#/definitions/coordinate" },
+              "y": { "$ref": "#/definitions/coordinate" },
+              "z": { "type": "number", "minimum": 0, "maximum": 5000 },
+              "rot": { "$ref": "#/definitions/direction" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
