@@ -13,6 +13,8 @@ const time = find('#time', HTMLInputElement);
 const timeText = find('#time-text', HTMLOutputElement);
 const blind = find('#blind', HTMLButtonElement);
 const lamp = find('#lamp', HTMLButtonElement);
+const fold = find('#fold', HTMLButtonElement);
+const foldBody = find('#fold-body', HTMLElement);
 const more = find('#more', HTMLButtonElement);
 const sheet = find('#sheet', HTMLElement);
 const frames = find('#frames', HTMLElement);
@@ -167,6 +169,13 @@ async function start() {
     room.toggleLamp();
   });
   find('#reset', HTMLButtonElement).addEventListener('click', () => view.resetCamera());
+  fold.addEventListener('click', () => {
+    const open = Boolean(foldBody.hidden);
+    foldBody.hidden = !open;
+    controls.classList.toggle('folded', !open);
+    fold.setAttribute('aria-expanded', String(open));
+    fold.setAttribute('aria-label', open ? 'Bedienfeld einklappen' : 'Bedienfeld ausklappen');
+  });
   canvas.addEventListener('pointerdown', () => { hint.hidden = true; }, { once: true });
 
   more.addEventListener('click', () => openSheet(Boolean(sheet.hidden)));

@@ -1,12 +1,13 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, PlaneGeometry,
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
   SRGBColorSpace, ShaderMaterial, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BLOCK_FACES, FACE_AXES, sideIndex } from '../core/light-field.js';
+import { BLOCK_FACES, FACE_AXES, FRAME_CM, FRAME_FACE, sideIndex } from '../core/light-field.js';
 import { ALBEDO, CONTACTS, LAMP_AT, PIECES, ROOM } from '../data/showroom.js';
 import { mapGeometry } from './light-map.js';
 import { shapeFor } from './shapes.js';
+import { blindTexture } from './textures.js';
 import { toScene } from './units.js';
 
 /**
@@ -287,8 +288,8 @@ export function createRoomModel(field, materials) {
     materials.art.color.set(0xffffff);
   }
 
-  // Fensterrahmen, zwei Flügel. Er bekommt das Licht der Laibung.
-  const y1 = -hole.depth + 6;
+  // Fensterrahmen, zwei Flügel. Seitlich bekommt er das Licht der Laibung.
+  const y1 = -hole.depth + FRAME_CM;
   const y0 = -hole.depth + 0.5;
   const middleX = (hole.x0 + hole.x1) / 2;
   const bars = [
@@ -296,22 +297,32 @@ export function createRoomModel(field, materials) {
     boxBetween([hole.x0, y0, hole.z0], [hole.x1, y1, hole.z0 + 6]), boxBetween([hole.x0, y0, hole.z1 - 6], [hole.x1, y1, hole.z1]),
     boxBetween([middleX - 5, y0, hole.z0], [middleX + 5, y1, hole.z1]),
     boxBetween([middleX - 1, y1, 148], [middleX + 1, y1 + 4, 151]), boxBetween([middleX - 1, y1 + 2.4, 138], [middleX + 1, y1 + 4, 151]),
-  ].map((bar) => mapGeometry(bar, atlas, (axis, sign) => (axis === 0 ? faces[sign > 0 ? 6 : 7] : axis === 2 ? faces[sign > 0 ? 8 : 9] : faces[2])));
+  ].map((bar) => mapGeometry(bar, atlas, (axis, sign) => (axis === 0 ? faces[sign > 0 ? 6 : 7] : axis === 2 ? faces[sign > 0 ? 8 : 9] : faces[FRAME_FACE])));
   addMesh(walls[0], bars, 'white');
 
   const view = outside();
   walls[0].add(view.mesh);
 
   // Rollo: Stoff wird in der Höhe skaliert, Ursprung oben. Dazu Kassette und Fallstab.
-  const blindY = y1 + 5.2;
+  const blindY = y1 + 6.4;
   const blindHeight = hole.z1 - hole.z0 - 7;
-  const blindMaterial = new MeshBasicMaterial();
-  const cloth = new Mesh(new PlaneGeometry((hole.x1 - hole.x0 - 2) / 100, 1).translate(0, -0.5, 0), blindMaterial);
-  cloth.position.set(...toScene([middleX, blindY, hole.z1 - 7]));
+  const weave = blindTexture();
+  const { lightMap } = materials.wall;
+  // Raumlicht kommt aus der Lichtkarte, durchscheinendes Tageslicht als `emissive`.
+  const blindMaterial = new MeshStandardMaterial({
+    map: weave, emissiveMap: weave, lightMap, color: new Color(1, 0.93, 0.8), roughness: 1, envMapIntensity: 0,
+  });
+  const clothTop = toScene([middleX, blindY, hole.z1 - 7]);
+  const clothShape = mapGeometry(
+    new PlaneGeometry((hole.x1 - hole.x0 - 2) / 100, blindHeight / 100).translate(clothTop[0], clothTop[1] - blindHeight / 200, clothTop[2]),
+    atlas, () => faces[FRAME_FACE],
+  ).translate(-clothTop[0], -clothTop[1], -clothTop[2]).scale(1, 100 / blindHeight, 1);
+  const cloth = new Mesh(clothShape, blindMaterial);
+  cloth.position.set(...clothTop);
   const trim = [
     boxBetween([hole.x0 + 0.5, blindY - 3.5, hole.z1 - 7.5], [hole.x1 - 0.5, blindY + 3.5, hole.z1 - 0.2]),
     boxBetween([hole.x0 + 1, blindY - 0.7, -1.2], [hole.x1 - 1, blindY + 0.7, 1.2]),
-  ].map((piece) => mapGeometry(piece, atlas, () => faces[2]));
+  ].map((piece) => mapGeometry(piece, atlas, () => faces[FRAME_FACE]));
   addMesh(walls[0], [trim[0]], 'white');
   const rod = addMesh(walls[0], [trim[1]], 'white');
   walls[0].add(cloth);
