@@ -23,12 +23,17 @@
       <div class="time">
         <label for="time">Uhrzeit</label>
         <output id="time-text" for="time"></output>
-        <input id="time" type="range" step="5">
+        <button type="button" id="fold" aria-expanded="true" aria-controls="fold-body" aria-label="Bedienfeld einklappen">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
       </div>
-      <div class="buttons">
-        <button type="button" id="blind" aria-pressed="false">Rollo zu</button>
-        <button type="button" id="lamp" aria-pressed="false">Lampe an</button>
-        <button type="button" id="reset">Ganzer Raum</button>
+      <div id="fold-body">
+        <input id="time" type="range" step="5">
+        <div class="buttons">
+          <button type="button" id="blind" aria-pressed="false">Rollo zu</button>
+          <button type="button" id="lamp" aria-pressed="false">Lampe an</button>
+          <button type="button" id="reset">Ganzer Raum</button>
+        </div>
       </div>
     </section>
 

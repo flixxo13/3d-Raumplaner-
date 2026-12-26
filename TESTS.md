@@ -17,10 +17,13 @@ Stand: 26.12.2026, Musterzimmer am Commit, der diese Zeile enthält, übrige Pr�
 | AC-12 | Dasselbe über einen Link | UNTESTED | Galaxy S23 |
 | AC-12 | Dasselbe über einen Link | UNTESTED | Galaxy S26 Ultra |
 | AC-15 | Uhrzeit ändert Sonnenrichtung und Farbe, Rollo nimmt mehr als 95 % des Tageslichts, Lampe schaltet, `npm test` und Bildvergleich | PASS | Node 22.24.0 und Chromium, Linux |
-| AC-15 | Dasselbe über einen Link | UNTESTED | Galaxy S23 |
+| AC-15 | Dasselbe über einen Link, 13 Screenshots | PASS | Galaxy S23, 26.12.2026 |
+| AC-16 | Eindruck: läuft auch in hoher Qualität gut, ohne Messwerte | PASS | Galaxy S23, 26.12.2026 |
 | AC-16 | Antippen und Bildzeit nach AC-21 und AC-22, auch im Profil „niedrig“. Messung unter „Mehr“ | UNTESTED | Galaxy S23 |
 | AC-16 | Dasselbe | UNTESTED | Galaxy S26 Ultra |
-| AC-17 | Bilder um 8, 12, 18 und 22 Uhr als glaubwürdig freigeben | UNTESTED | Felix |
+| AC-17 | Aussehen freigegeben, erste Fassung (Pull Request 4) | PASS | Felix, Galaxy S23, 26.12.2026 |
+| AC-17 | Verbesserte Fassung: Lampe, Nacht, Fensterrahmen, Rollo | UNTESTED | Felix |
+| Zusatz | Bedienfeld ein- und ausklappen, danach Regler und Knöpfe wieder bedienbar. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 mit Touch |
 | Zusatz | Sonnenstand an fünf Zeitpunkten auf 0,1° wie PyEphem, `npm test` | PASS | Node 22.24.0, Linux |
 | Zusatz | Ein Finger dreht, zwei Finger zoomen und verschieben, „Ganzer Raum“ stellt zurück, Grafikverlust wird aufgefangen, in Ruhe wird nichts gezeichnet. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 mit Touch |
 | Zusatz | Umzugs-Check: Eingabe → Urteil, Wechsel ins Musterzimmer und zurück, Angaben bleiben. Bedienung per Skript | PASS | Chromium, Linux, Handygröße 360 × 660 |

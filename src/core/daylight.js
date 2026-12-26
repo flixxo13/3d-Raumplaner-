@@ -17,12 +17,14 @@ const scale = (color, gain) => [color[0] * gain, color[1] * gain, color[2] * gai
 /** @type {Rgb} */ const SKY_DAY = [0.86, 0.95, 1.08];
 /** @type {Rgb} */ const SKY_LOW_SUN = [0.98, 0.86, 0.86];
 /** @type {Rgb} */ const SKY_DUSK = [0.4, 0.55, 1];
-/** @type {Rgb} */ const LAMP = [1, 0.76, 0.5];
+/** @type {Rgb} */ const LAMP = [1, 0.7, 0.42];
 
 // Stärken im Verhältnis zum Tageshimmel (1). Nach Augenmaß gewählt, keine Messwerte.
 const SUN_GAIN = 8;
-const NIGHT_GAIN = 0.02;
-const LAMP_GAIN = 0.28;
+const NIGHT_GAIN = 0.03;
+const LAMP_GAIN = 0.3;
+/** So viel dunkler als sein Licht im Zimmer wirkt der Nachthimmel im Fenster. */
+const NIGHT_VIEW = 0.16;
 
 /**
  * Einziger Ort, der das wirksame Licht berechnet.
@@ -34,6 +36,8 @@ export function resolveLight(elevation, lampOn) {
   return {
     sun: scale(mix(SUN_LOW, SUN_HIGH, smooth(0, 32, elevation)), SUN_GAIN * smooth(-0.5, 14, elevation)),
     sky: scale(skyColor, NIGHT_GAIN + day),
+    /** Himmel, wie man ihn durch das Fenster sieht. */
+    view: scale(skyColor, NIGHT_GAIN * NIGHT_VIEW + day),
     lamp: scale(LAMP, lampOn ? LAMP_GAIN : 0),
   };
 }

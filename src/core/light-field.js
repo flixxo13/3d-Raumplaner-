@@ -34,6 +34,8 @@ const BOUNCES = 5;
 const LIVE_BOUNCES = 3;
 const NOTHING = 0xffff;
 const ATLAS_WIDTH = 256;
+/** Dämpft die Lampe auf kurze Entfernung (cm²), damit nahe Wände nicht überstrahlen. */
+const LAMP_SOFTNESS = 4000;
 /** Der Boden draußen ist dunkler als der Himmel. */
 const GROUND = 0.35;
 const GLASS = 0.8;
@@ -82,6 +84,8 @@ function buildFaces({ size, window: hole, albedo, blocks }) {
   add(0, -1, hole.x1, [-hole.depth, hole.z0], [0, hole.z1], albedo.walls[0], ROOM_TEXEL_CM);
   add(2, 1, hole.z0, [hole.x0, -hole.depth], [hole.x1, 0], albedo.walls[0], ROOM_TEXEL_CM);
   add(2, -1, hole.z1, [hole.x0, -hole.depth], [hole.x1, 0], albedo.walls[0], ROOM_TEXEL_CM);
+  // Vorderseite von Fensterrahmen und Rollo
+  add(1, 1, FRAME_CM - hole.depth, [hole.x0, hole.z0], [hole.x1, hole.z1], albedo.walls[0], ROOM_TEXEL_CM);
   for (const { min, max, albedo: color } of blocks) {
     for (const axis of /** @type {const} */ ([0, 1, 2])) {
       const [a, b] = FACE_AXES[axis];
@@ -93,9 +97,12 @@ function buildFaces({ size, window: hole, albedo, blocks }) {
   return { faces, count };
 }
 
-/** Erste sechs Flächen: Raum. Danach vier Laibungen, dann je sechs pro Quader. */
+/** Erste sechs Flächen: Raum. Danach vier Laibungen, die Rahmenfront, dann je sechs pro Quader. */
 export const REVEAL_FACES = 6;
-export const BLOCK_FACES = 10;
+export const FRAME_FACE = 10;
+export const BLOCK_FACES = 11;
+/** So weit steht der Rahmen vor dem Glas. */
+export const FRAME_CM = 6;
 
 /** Legt alle Flächen mit einem Feld Rand in ein Bild. @param {Face[]} faces */
 function packAtlas(faces) {
@@ -299,25 +306,27 @@ export function createLightField(scene) {
     }
   }
 
-  // Stehlampe: heller nach oben und unten, der Schirm selbst leuchtet schwächer.
+  // Stehlampe: Der ganze Schirm leuchtet, nach oben und unten etwas heller. Viele Punkte ergeben weiche Ränder.
   const lampLight = new Float32Array(count);
-  const LAMP_POINTS = 6;
+  const LAMP_POINTS = 12;
   for (let p = 0; p < count; p++) {
     if (hidden[p]) continue;
     const { axis, sign } = faces[faceOf[p]];
     for (let i = 0; i < LAMP_POINTS; i++) {
       const angle = (i / LAMP_POINTS) * 2 * Math.PI;
-      const dx = lamp[0] + 6 * Math.cos(angle) - position[p * 3];
-      const dy = lamp[1] + 6 * Math.sin(angle) - position[p * 3 + 1];
-      const dz = lamp[2] + (i % 2 ? 4 : -4) - position[p * 3 + 2];
+      const dx = lamp[0] + 13 * Math.cos(angle) - position[p * 3];
+      const dy = lamp[1] + 13 * Math.sin(angle) - position[p * 3 + 1];
+      const dz = lamp[2] + ((i % 3) - 1) * 9 - position[p * 3 + 2];
       const facing = sign * (axis === 0 ? dx : axis === 1 ? dy : dz);
       if (facing <= 0) continue;
+      const y = position[p * 3 + 1];
+      if (y < 0 && !inHole(position[p * 3] - (y / dy) * dx, position[p * 3 + 2] - (y / dy) * dz)) continue;
       if (hitBlock(position[p * 3], position[p * 3 + 1], position[p * 3 + 2], dx, dy, dz, 1) < 1) continue;
       const square = dx * dx + dy * dy + dz * dz;
       const distance = Math.sqrt(square);
       const steep = Math.min(1, Math.max(0, (Math.abs(dz) / distance - 0.45) / 0.45));
-      const strength = 0.38 + 0.8 * steep * steep * (3 - 2 * steep);
-      lampLight[p] += (strength * facing * 10_000) / (distance * Math.max(square, 200) * LAMP_POINTS);
+      const strength = 0.5 + 0.35 * steep * steep * (3 - 2 * steep);
+      lampLight[p] += (strength * facing * 10_000) / (distance * (square + LAMP_SOFTNESS) * LAMP_POINTS);
     }
   }
 

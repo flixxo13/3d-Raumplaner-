@@ -107,6 +107,17 @@ export function weaveTexture(threads, metres) {
   });
 }
 
+/** Leinenartiger Rollostoff: feine Fäden, einzelne dickere quer. */
+export function blindTexture() {
+  const across = noise(9, 256);
+  const along = noise(10, 256);
+  return tile(512, 0.5, true, (x, y, out) => {
+    const slub = across(x * 8, y * 256) ** 3;
+    const shade = 0.68 + 0.24 * across(x * 32, y * 256) + 0.16 * along(x * 256, y * 16) - 0.26 * slub;
+    out.fill(shade);
+  });
+}
+
 /** Fleckige Wolle mit schmalen Streifen. @param {readonly number[]} base */
 export function rugTexture(base) {
   const tuft = noise(6, 256);

@@ -132,18 +132,17 @@ export function createView(canvas, onChange) {
     renderer.shadowMap.needsUpdate = true;
 
     renderer.toneMappingExposure = exposureFor(mean);
-    const { sky } = light;
+    const { sky, view } = light;
     scene.environmentIntensity = 0.55 * sky[1] * (1 - 0.95 * blind);
-    materials.shade.emissiveIntensity = lampOn ? 0.3 : 0;
+    materials.shade.emissiveIntensity = lampOn ? 0.17 : 0;
     const { outside, blind: cloth, cut } = model.materials;
-    outside.uniforms.sky.value.setRGB(sky[0] * 0.75, sky[1] * 0.92, sky[2] * 1.15);
-    outside.uniforms.low.value.setRGB(sky[0] + light.sun[0] * 0.05, sky[1] + light.sun[1] * 0.05, sky[2] + light.sun[2] * 0.05);
-    // Der Stoff leuchtet durch und wirft Raumlicht zurück.
+    outside.uniforms.sky.value.setRGB(view[0] * 0.75, view[1] * 0.92, view[2] * 1.15);
+    outside.uniforms.low.value.setRGB(view[0] + light.sun[0] * 0.05, view[1] + light.sun[1] * 0.05, view[2] + light.sun[2] * 0.05);
+    // Durch den Stoff scheint etwas Tageslicht, mit einem Hauch seiner Farbe.
     const onCloth = Math.max(0, -direction[1]) * (direction[2] > 0 ? 1 : 0);
-    const back = mean * 0.7 / Math.PI;
-    const [r, g, b] = [0.8, 0.74, 0.64].map((albedo, k) =>
-      BLIND_TRANSMISSION * (sky[k] + (light.sun[k] * onCloth) / Math.PI) + back * albedo);
-    cloth.color.setRGB(r, g, b);
+    const [r, g, b] = [1, 0.93, 0.8].map((tint, k) =>
+      tint * 0.75 * BLIND_TRANSMISSION * (sky[k] + (light.sun[k] * onCloth) / Math.PI));
+    cloth.emissive.setRGB(r, g, b);
 
     const day = Math.min(1, light.sky[1]);
     background.setRGB(0.012 + 0.5 * day, 0.014 + 0.47 * day, 0.019 + 0.43 * day);
